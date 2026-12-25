@@ -1,0 +1,7 @@
+project_id = "travelsaathi"
+
+[functions.assistance]
+verify_jwt = false
+
+[functions.flight-lookup]
+verify_jwt = false

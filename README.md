@@ -20,6 +20,9 @@ With `VITE_API_BASE_URL` unset, the UI runs in preview mode with sample listings
 - `src/data/` — static OurAirports/OpenFlights datasets for airport autocomplete, airline names, and tracker links
 - `api/assistance.js` — Vercel Node.js Function (`GET /api/assistance`, `POST /api/assistance`)
 - `api/flight-lookup.js` — Vercel Node.js Function (`GET /api/flight-lookup`) calling AeroDataBox via RapidAPI with Supabase caching
+- `supabase/functions/` — Supabase Edge Functions (`assistance`, `flight-lookup`) and shared Deno helpers (`_shared/`)
+- `supabase/config.toml` — Edge Function settings (`verify_jwt = false` for public endpoints)
+- `.github/workflows/deploy-functions.yml` — GitHub Actions workflow to auto-deploy Edge Functions on pushes to `main`
 - `public/manifest.webmanifest` — install metadata and icons
 - `public/sw.js` — offline app-shell service worker
 - `supabase/migrations/` — assistance-posts and flight-lookup-cache table schemas
@@ -41,6 +44,25 @@ With `VITE_API_BASE_URL` unset, the UI runs in preview mode with sample listings
 5. In Vercel project settings, use the repository root as the project root and the Vite build command/output (`npm run build`, `dist`). Vercel automatically discovers the Node.js function in `api/`.
 
 The function uses Supabase service credentials on the server while the table has Row Level Security enabled. The API currently has no user authentication, identity verification, or rate limiting, so add those before using it with real users. Suggested amounts are not processed payments; both people should agree directly.
+
+## Auto-deploy backend as Supabase Edge Functions (GitHub Actions)
+
+The same `assistance` and `flight-lookup` endpoints live in `supabase/functions/` and deploy automatically via [`.github/workflows/deploy-functions.yml`](.github/workflows/deploy-functions.yml) on pushes to `main` (or manually via **workflow_dispatch**).
+
+1. Run the SQL migrations in `supabase/migrations/` in order in the Supabase SQL Editor.
+2. In your GitHub repo (**Settings → Secrets and variables → Actions**), add:
+   - `SUPABASE_ACCESS_TOKEN` — a personal access token from **Supabase Dashboard → Account → Access Tokens**
+   - `SUPABASE_PROJECT_ID` — your project Reference ID from **Project Settings → General**
+3. In **Supabase Dashboard → Edge Functions → Secrets** (or via `supabase secrets set`), add:
+   - `RAPIDAPI_KEY` — your AeroDataBox RapidAPI key (required for `flight-lookup`)
+   - `RAPIDAPI_HOST` = `aerodatabox.p.rapidapi.com` (optional; default)
+   - `ALLOWED_ORIGIN` = your deployed frontend URL (optional; defaults to `*`)
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by Supabase Edge Functions.
+4. Set `VITE_API_BASE_URL` in your frontend host (e.g. Vercel) to:
+   - `https://<your-project-ref>.supabase.co/functions/v1`
+   - Redeploy the frontend so Vite embeds the URL.
+
+> Note: `supabase/config.toml` sets `verify_jwt = false` on both functions to match the current unauthenticated API. Add user authentication and re-enable verification (or enforce JWT checks inside the handlers) before opening to untrusted traffic. Also note that `src/backend/validation.js` / `flightLookup.js` (Node/Vercel) and `supabase/functions/_shared/` (Deno) should be kept in sync when changing API rules.
 
 ## Install the PWA
 
