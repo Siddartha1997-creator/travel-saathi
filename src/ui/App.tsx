@@ -13,6 +13,7 @@ import {
   ExternalLink,
   HeartHandshake,
   Loader2,
+  LogOut,
   MapPin,
   Menu,
   MessageCircle,
@@ -42,6 +43,13 @@ import type {
   TravelerRelation,
 } from "../backend/types";
 import { isBackendApiConfigured } from "../backend/api";
+import {
+  getCurrentAuthUser,
+  signOutUser,
+  subscribeToAuthChanges,
+  type AuthUser,
+} from "../backend/auth";
+import { AuthModal, type AuthMode } from "./AuthModal";
 import {
   buildFlightTrackerUrl,
   getAirlineName,
@@ -112,6 +120,8 @@ function App() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [modalKind, setModalKind] = useState<PostKind | null>(null);
+  const [authModalMode, setAuthModalMode] = useState<AuthMode | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [interested, setInterested] = useState<string[]>([]);
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(false);
@@ -135,6 +145,20 @@ function App() {
       });
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void getCurrentAuthUser().then((loadedUser) => {
+      if (active) setUser(loadedUser);
+    });
+    const unsubscribe = subscribeToAuthChanges((nextUser) => {
+      if (active) setUser(nextUser);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
     };
   }, []);
 
@@ -269,6 +293,16 @@ function App() {
     }
   };
 
+  const handleSignOut = async () => {
+    try {
+      await signOutUser();
+      setUser(null);
+      setToast("You’ve signed out.");
+    } catch (cause) {
+      setToast(cause instanceof Error ? cause.message : "Could not sign out.");
+    }
+  };
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileMenuOpen ? "mobile-open" : ""}`}>
@@ -280,14 +314,27 @@ function App() {
           <span>travel<span className="brand-light">saathi</span></span>
         </a>
 
-        <div className="profile-switch">
-          <div className="profile-avatar">SK</div>
+        <button
+          type="button"
+          className="profile-switch profile-switch-btn"
+          onClick={() => {
+            if (user) {
+              setToast(`Signed in as ${user.email}`);
+            } else {
+              setAuthModalMode("signin");
+              setMobileMenuOpen(false);
+            }
+          }}
+        >
+          <div className={`profile-avatar ${user ? "" : "profile-avatar-guest"}`}>
+            {user ? user.initials : <UsersRound size={15} />}
+          </div>
           <div className="profile-copy">
-            <strong>Shreya Kapoor</strong>
-            <span>Family member</span>
+            <strong>{user ? user.name : "Sign in"}</strong>
+            <span>{user ? (user.isPreview ? `${user.email} (preview)` : user.email) : "Email sign in or sign up"}</span>
           </div>
           <ChevronDown size={16} className="muted-icon" />
-        </div>
+        </button>
 
         <p className="nav-label">MENU</p>
         <nav className="main-nav" aria-label="Main navigation">
@@ -332,8 +379,19 @@ function App() {
               Visit help centre <ArrowUpRight size={14} />
             </button>
           </div>
-          <button className="nav-item settings-link" onClick={() => setToast("Profile settings are coming soon.")}>
-            <UsersRound size={18} /> Your profile
+          <button
+            className="nav-item settings-link"
+            onClick={() => {
+              if (user) {
+                void handleSignOut();
+              } else {
+                setAuthModalMode("signin");
+                setMobileMenuOpen(false);
+              }
+            }}
+          >
+            {user ? <LogOut size={18} /> : <UsersRound size={18} />}
+            {user ? "Sign out" : "Sign in / Sign up"}
           </button>
           <div className="sidebar-footer">A little help goes a long way <HeartHandshake size={15} /></div>
         </div>
@@ -357,7 +415,28 @@ function App() {
             <button className="icon-button notification-button" aria-label="Notifications" onClick={() => setToast("You’re all caught up!")}>
               <Bell size={19} /><i />
             </button>
-            <div className="top-avatar">SK</div>
+            {user ? (
+              <div className="topbar-user-group">
+                <div className="top-avatar" title={`${user.name} (${user.email})`}>{user.initials}</div>
+                <button
+                  type="button"
+                  className="signout-button"
+                  aria-label="Sign out"
+                  title="Sign out"
+                  onClick={() => void handleSignOut()}
+                >
+                  <LogOut size={15} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="secondary-button topbar-auth-btn"
+                onClick={() => setAuthModalMode("signin")}
+              >
+                Sign in
+              </button>
+            )}
           </div>
         </header>
 
@@ -692,9 +771,25 @@ function App() {
         <PostModal
           kind={modalKind}
           loading={loading}
+          defaultName={user?.name ?? ""}
+          onRequestSignIn={() => {
+            setModalKind(null);
+            setAuthModalMode("signin");
+          }}
           onClose={() => setModalKind(null)}
           onKindChange={setModalKind}
           onSubmit={handlePostSubmit}
+        />
+      )}
+      {authModalMode && (
+        <AuthModal
+          initialMode={authModalMode}
+          onClose={() => setAuthModalMode(null)}
+          onAuthenticated={(signedInUser, message) => {
+            setUser(signedInUser);
+            setAuthModalMode(null);
+            setToast(message ?? `Welcome, ${signedInUser.name}!`);
+          }}
         />
       )}
       {safetyOpen && <SafetyGuideModal onClose={() => setSafetyOpen(false)} />}
@@ -886,12 +981,16 @@ function SafetyGuideModal({ onClose }: { onClose: () => void }) {
 function PostModal({
   kind,
   loading,
+  defaultName,
+  onRequestSignIn,
   onClose,
   onKindChange,
   onSubmit,
 }: {
   kind: PostKind;
   loading: boolean;
+  defaultName: string;
+  onRequestSignIn: () => void;
   onClose: () => void;
   onKindChange: (kind: PostKind) => void;
   onSubmit: (post: NewAssistancePost) => Promise<void>;
@@ -1051,6 +1150,12 @@ function PostModal({
           <button className={kind === "request" ? "active" : ""} onClick={() => onKindChange("request")} type="button">I need help</button>
           <button className={kind === "offer" ? "active" : ""} onClick={() => onKindChange("offer")} type="button">I can help</button>
         </div>
+        {!defaultName && (
+          <div className="post-signin-hint">
+            <span>Have an account? Sign in to prefill your name.</span>
+            <button type="button" onClick={onRequestSignIn}>Sign in</button>
+          </div>
+        )}
         <form className="post-form" onSubmit={submit}>
           {kind === "request" && (
             <div className="request-for-section">
@@ -1104,7 +1209,13 @@ function PostModal({
           <div className="form-grid">
             <div className="field-group">
               <label htmlFor="post-name">Your name</label>
-              <input id="post-name" name="name" placeholder="e.g. Shreya Kapoor" required />
+              <input
+                id="post-name"
+                name="name"
+                defaultValue={defaultName}
+                placeholder="e.g. Shreya Kapoor"
+                required
+              />
             </div>
             <div className="field-group">
               <label htmlFor="post-flight">Flight number</label>

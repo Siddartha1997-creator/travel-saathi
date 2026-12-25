@@ -1,4 +1,5 @@
 import { backendApiUrl } from "./api";
+import { getAccessToken } from "./auth";
 import type {
   AssistancePost,
   FlightLookupResult,
@@ -86,10 +87,12 @@ function readLocalPosts(): AssistancePost[] {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const accessToken = await getAccessToken();
   const response = await fetch(`${backendApiUrl}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...init?.headers,
     },
   });

@@ -427,6 +427,32 @@ h1, h2, h3, p { margin-top: 0; }
 .toast > svg { flex: 0 0 auto; color: #b6d6ba; }
 .toast button { display: grid; flex: 0 0 auto; width: 23px; height: 23px; margin-left: 5px; place-items: center; color: #d6e7d8; background: transparent; border: 0; border-radius: 5px; }
 
+.profile-switch-btn { width: 100%; background: #fff; text-align: left; }
+.profile-switch-btn:hover { background: #f7faf7; border-color: #dce7de; }
+.profile-avatar-guest { color: #47715c; background: #eaf3ec; }
+.topbar-auth-btn { min-height: 33px; padding: 0 12px; font-size: 10px; }
+.topbar-user-group { display: flex; align-items: center; gap: 7px; }
+.signout-button { display: grid; width: 31px; height: 31px; place-items: center; color: #727d77; background: #fff; border: 1px solid #eaede9; border-radius: 9px; }
+.signout-button:hover { color: #8a453b; border-color: #edd4cf; background: #fff7f5; }
+.auth-modal { width: min(440px, 100%); }
+.auth-preview-note { margin: 0 0 14px; padding: 9px 11px; color: #6a5836; background: #fbf5e8; border: 1px solid #efe2c4; border-radius: 8px; font-size: 8px; line-height: 1.5; }
+.auth-preview-note code { padding: 1px 4px; background: rgba(255,255,255,.7); border-radius: 3px; font-size: 8px; }
+.auth-form { display: grid; gap: 13px; }
+.auth-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.auth-text-link { padding: 0; color: #356c52; background: transparent; border: 0; font-size: 9px; font-weight: 600; }
+.auth-text-link:hover { text-decoration: underline; }
+.auth-input-wrap { display: flex; position: relative; align-items: center; gap: 8px; padding: 0 11px; color: #87928c; background: #fff; border: 1px solid #e5eae5; border-radius: 8px; }
+.auth-input-wrap:focus-within { border-color: #7ea892; box-shadow: 0 0 0 3px #e3f0e7; }
+.auth-input-wrap input { flex: 1; min-width: 0; padding: 10px 0 !important; color: #38463f; background: transparent !important; border: 0 !important; outline: 0 !important; font-size: 11px !important; }
+.password-toggle { display: grid; flex: 0 0 auto; width: 26px; height: 26px; place-items: center; color: #7f8b84; background: transparent; border: 0; border-radius: 6px; }
+.password-toggle:hover { color: #2f624b; background: #f1f6f2; }
+.auth-notice { display: flex; align-items: flex-start; gap: 7px; padding: 9px 10px; color: #2e5d45; background: #edf5ef; border: 1px solid #d7e7db; border-radius: 8px; font-size: 9px; line-height: 1.45; }
+.auth-notice svg { flex: 0 0 auto; margin-top: 1px; color: #478062; }
+.auth-actions { margin-top: 4px; }
+.post-signin-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 8px 11px; color: #54695d; background: #f4f8f5; border: 1px solid #e4ece5; border-radius: 8px; font-size: 9px; }
+.post-signin-hint button { padding: 0; color: #2d6c55; background: transparent; border: 0; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.post-signin-hint button:hover { text-decoration: underline; }
+
 @media (min-width: 1500px) {
   .content { padding-top: 42px; }
   .hero-card { min-height: 250px; }

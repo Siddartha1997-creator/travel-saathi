@@ -33,6 +33,8 @@ With `VITE_API_BASE_URL` unset, the UI runs in preview mode with sample listings
 1. In Supabase, run the migrations in `supabase/migrations/` in order in the SQL Editor (`20261223220000_create_assistance_posts.sql`, `20261224202000_add_request_for_fields.sql`, `20261224213000_create_flight_lookup_cache.sql`, then `20261224215000_add_languages_and_tags.sql`).
 2. In Vercel, open the project’s **Settings → Environment Variables** and add:
    - `VITE_API_BASE_URL` = `/api` (Production, Preview, and Development)
+   - `VITE_SUPABASE_URL` = your Supabase project URL (enables email sign in / sign up)
+   - `VITE_SUPABASE_ANON_KEY` = your Supabase anon/publishable key (safe for the browser; enables email sign in / sign up)
    - `SUPABASE_URL` = your Supabase project URL, such as `https://your-project.supabase.co`
    - `SUPABASE_SERVICE_ROLE_KEY` = the server-side service role/secret key from Supabase
    - `SUPABASE_ASSISTANCE_TABLE` = `assistance_posts` (optional; this is the default)
