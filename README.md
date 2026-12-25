@@ -1,0 +1,47 @@
+# Travel Saathi
+
+Travel Saathi helps families find a co-passenger who can offer friendly, voluntary guidance to a loved one on the same flight. People can post a request or offer, find a matching trip, and suggest a thank-you amount that both sides can discuss.
+
+The web app is installable as a PWA. Its application shell is cached for offline loading; live API operations still require a network connection.
+
+## Run locally
+
+```sh
+npm install
+npm run dev
+```
+
+With `VITE_API_BASE_URL` unset, the UI runs in preview mode with sample listings and browser-local posts. Vercel serves the UI and the JavaScript serverless API from the same project.
+
+## Project layout
+
+- `src/ui/` — React interface and styles
+- `src/backend/` — frontend API client and shared validation/serialization
+- `src/data/` — static OurAirports/OpenFlights datasets for airport autocomplete, airline names, and tracker links
+- `api/assistance.js` — Vercel Node.js Function (`GET /api/assistance`, `POST /api/assistance`)
+- `api/flight-lookup.js` — Vercel Node.js Function (`GET /api/flight-lookup`) calling AeroDataBox via RapidAPI with Supabase caching
+- `public/manifest.webmanifest` — install metadata and icons
+- `public/sw.js` — offline app-shell service worker
+- `supabase/migrations/` — assistance-posts and flight-lookup-cache table schemas
+- `.env.example` — environment variable names and local examples
+
+## Supabase and Vercel setup
+
+1. In Supabase, run the migrations in `supabase/migrations/` in order in the SQL Editor (`20261223220000_create_assistance_posts.sql`, `20261224202000_add_request_for_fields.sql`, `20261224213000_create_flight_lookup_cache.sql`, then `20261224215000_add_languages_and_tags.sql`).
+2. In Vercel, open the project’s **Settings → Environment Variables** and add:
+   - `VITE_API_BASE_URL` = `/api` (Production, Preview, and Development)
+   - `SUPABASE_URL` = your Supabase project URL, such as `https://your-project.supabase.co`
+   - `SUPABASE_SERVICE_ROLE_KEY` = the server-side service role/secret key from Supabase
+   - `SUPABASE_ASSISTANCE_TABLE` = `assistance_posts` (optional; this is the default)
+   - `RAPIDAPI_KEY` = your server-only RapidAPI key for AeroDataBox
+   - `RAPIDAPI_HOST` = `aerodatabox.p.rapidapi.com` (optional; this is the default)
+   - `SUPABASE_FLIGHT_CACHE_TABLE` = `flight_lookup_cache` (optional; this is the default)
+3. Keep `SUPABASE_SERVICE_ROLE_KEY` and `RAPIDAPI_KEY` server-only: do not prefix them with `VITE_`, expose them in browser code, or commit a filled-in `.env` file. For local `npm run dev`, place `RAPIDAPI_KEY` in `.env.local` (gitignored).
+4. Redeploy after setting or changing environment variables. `VITE_API_BASE_URL` is embedded into the frontend at build time.
+5. In Vercel project settings, use the repository root as the project root and the Vite build command/output (`npm run build`, `dist`). Vercel automatically discovers the Node.js function in `api/`.
+
+The function uses Supabase service credentials on the server while the table has Row Level Security enabled. The API currently has no user authentication, identity verification, or rate limiting, so add those before using it with real users. Suggested amounts are not processed payments; both people should agree directly.
+
+## Install the PWA
+
+Deploy the site over HTTPS (Vercel provides HTTPS), then use the browser’s install option. On iOS/iPadOS, open the site in Safari and choose **Share → Add to Home Screen**. After the first successful load, the app shell is available offline; searches and posting still require a connection.

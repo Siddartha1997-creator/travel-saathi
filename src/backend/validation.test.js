@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { toClientPost, validateAssistancePost } from "./validation.js";
+
+const validPost = {
+  kind: "request",
+  name: "Test Traveller",
+  initials: "TT",
+  title: "Looking for a travel saathi",
+  flight: "AI 101",
+  from: "Delhi (DEL)",
+  to: "New York (JFK)",
+  date: "2027-01-18",
+  time: "02:15",
+  amount: 40,
+  currency: "USD",
+  negotiable: true,
+  details: "Help with boarding and finding the gate.",
+};
+
+test("validates assistance posts", () => {
+  assert.equal(validateAssistancePost(validPost), null);
+});
+
+test("rejects negative amount and malformed date", () => {
+  assert.match(validateAssistancePost({ ...validPost, amount: -1 }), /amount/);
+  assert.match(validateAssistancePost({ ...validPost, date: "not-a-date" }), /date/);
+  assert.match(validateAssistancePost({ ...validPost, date: "2027-02-31" }), /date/);
+});
+
+test("validates requests made for someone else", () => {
+  assert.equal(
+    validateAssistancePost({
+      ...validPost,
+      requestFor: "someone_else",
+      travelerRelation: "parent",
+      travelerName: "Sunita M.",
+    }),
+    null,
+  );
+  assert.equal(
+    validateAssistancePost({
+      ...validPost,
+      requestFor: "someone_else",
+      travelerRelation: "relative",
+    }),
+    null,
+  );
+  assert.equal(
+    validateAssistancePost({
+      ...validPost,
+      requestFor: "self",
+    }),
+    null,
+  );
+});
+
+test("rejects invalid request-for combinations", () => {
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      kind: "offer",
+      requestFor: "someone_else",
+      travelerRelation: "parent",
+    }),
+    /requestFor/,
+  );
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      requestFor: "someone_else",
+    }),
+    /travelerRelation/,
+  );
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      requestFor: "someone_else",
+      travelerRelation: "coworker",
+    }),
+    /travelerRelation/,
+  );
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      requestFor: "self",
+      travelerRelation: "parent",
+    }),
+    /travelerRelation/,
+  );
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      requestFor: "someone_else",
+      travelerRelation: "parent",
+      travelerName: "x".repeat(81),
+    }),
+    /travelerName/,
+  );
+});
+
+test("maps database column names into the frontend post shape", () => {
+  const post = toClientPost({
+    ...validPost,
+    id: "post-id",
+    origin: validPost.from,
+    destination: validPost.to,
+    travel_date: validPost.date,
+    departure_time: validPost.time,
+    verified: false,
+    request_for: "someone_else",
+    traveler_relation: "parents",
+    traveler_name: "Meera & Raj",
+    created_at: "2026-12-23T12:00:00Z",
+  });
+  assert.equal(post.id, "post-id");
+  assert.equal(post.from, "Delhi (DEL)");
+  assert.equal(post.to, "New York (JFK)");
+  assert.equal(post.date, "2027-01-18");
+  assert.equal(post.requestFor, "someone_else");
+  assert.equal(post.travelerRelation, "parents");
+  assert.equal(post.travelerName, "Meera & Raj");
+});
+
+test("validates and maps languages and assistance tags", () => {
+  assert.equal(
+    validateAssistancePost({
+      ...validPost,
+      languages: ["English", "Hindi", "Marathi"],
+      assistanceTags: ["Wheelchair", "Language help"],
+    }),
+    null,
+  );
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      languages: ["Klingon"],
+    }),
+    /languages/,
+  );
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      assistanceTags: ["Carry parcels"],
+    }),
+    /assistanceTags/,
+  );
+  const mapped = toClientPost({
+    ...validPost,
+    id: "post-2",
+    origin: validPost.from,
+    destination: validPost.to,
+    travel_date: validPost.date,
+    departure_time: validPost.time,
+    verified: false,
+    languages: ["Hindi", "Marathi"],
+    assistance_tags: ["Wheelchair"],
+    created_at: "2026-12-24T12:00:00Z",
+  });
+  assert.deepEqual(mapped.languages, ["Hindi", "Marathi"]);
+  assert.deepEqual(mapped.assistanceTags, ["Wheelchair"]);
+});
