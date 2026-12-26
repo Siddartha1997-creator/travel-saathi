@@ -2,16 +2,17 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
-  Bell,
   CalendarDays,
   Check,
   CheckCircle2,
-  ChevronDown,
   CircleHelp,
   Clock3,
   Compass,
   ExternalLink,
+  Globe2,
+  Heart,
   HeartHandshake,
+  Languages,
   Loader2,
   LogOut,
   MapPin,
@@ -23,8 +24,8 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkles,
+  UserRound,
   UsersRound,
   X,
 } from "lucide-react";
@@ -81,7 +82,16 @@ const ASSISTANCE_TAGS = [
   "Boarding & gate",
 ];
 
-type Filter = "all" | PostKind;
+const POPULAR_ROUTES = [
+  { city: "New York", query: "New York", image: "/images/dest-newyork.jpg" },
+  { city: "London", query: "London", image: "/images/dest-london.jpg" },
+  { city: "Dubai", query: "Dubai", image: "/images/dest-dubai.jpg" },
+  { city: "Singapore", query: "Singapore", image: "/images/dest-singapore.jpg" },
+  { city: "New Delhi", query: "DEL", image: "/images/dest-delhi.jpg" },
+  { city: "Mumbai", query: "BOM", image: "/images/dest-mumbai.jpg" },
+];
+
+type Filter = "all" | PostKind | "parents";
 type View = "discover" | "my-trips" | "messages";
 
 const RELATION_OPTIONS: { value: TravelerRelation; label: string }[] = [
@@ -106,6 +116,33 @@ const dateLabel = (date: string) =>
     year: "numeric",
   });
 
+function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+        <path
+          d="M5 24C8 14 19 8 30 9"
+          stroke="url(#brand-arc)"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+        <circle cx="11" cy="24" r="2.2" fill="#ff9d1c" />
+        <path
+          d="M12.5 19.5L26 11.5L21 24L17.8 18.8L12.5 19.5Z"
+          fill="#6d28e8"
+        />
+        <defs>
+          <linearGradient id="brand-arc" x1="5" y1="24" x2="30" y2="9" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#ff9d1c" />
+            <stop offset="0.55" stopColor="#f1227b" />
+            <stop offset="1" stopColor="#6d28e8" />
+          </linearGradient>
+        </defs>
+      </svg>
+    </span>
+  );
+}
+
 function App() {
   const [posts, setPosts] = useState<AssistancePost[]>(demoPosts);
   const [view, setView] = useState<View>("discover");
@@ -117,7 +154,6 @@ function App() {
   const [dateFilter, setDateFilter] = useState("");
   const [languageFilter, setLanguageFilter] = useState("");
   const [tagFilter, setTagFilter] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [modalKind, setModalKind] = useState<PostKind | null>(null);
   const [authModalMode, setAuthModalMode] = useState<AuthMode | null>(null);
@@ -174,6 +210,7 @@ function App() {
   );
 
   const activeFilterCount =
+    (search.trim() ? 1 : 0) +
     (dateFilter ? 1 : 0) +
     (languageFilter ? 1 : 0) +
     (tagFilter ? 1 : 0) +
@@ -187,11 +224,22 @@ function App() {
     setFilter("all");
   };
 
+  const scrollToListings = (focusSearch = false) => {
+    if (focusSearch) {
+      document.getElementById("search-flight")?.focus();
+    }
+    document.getElementById("postings")?.scrollIntoView({ behavior: "smooth" });
+  };
+
   const visiblePosts = useMemo(() => {
     const normalized = search.trim().toLowerCase();
     const compactFlightSearch = normalized.replace(/[^a-z0-9]/g, "");
     return posts.filter((post) => {
-      const matchesFilter = filter === "all" || post.kind === filter;
+      const matchesFilter =
+        filter === "all" ||
+        (filter === "parents"
+          ? post.kind === "request" && post.requestFor === "someone_else"
+          : post.kind === filter);
       const matchesView = view !== "my-trips" || interested.includes(post.id);
       const matchesDate = !dateFilter || post.date === dateFilter;
       const matchesLanguage =
@@ -237,7 +285,10 @@ function App() {
     view,
   ]);
 
-  const openPostForm = (kind: PostKind) => setModalKind(kind);
+  const openPostForm = (kind: PostKind) => {
+    setModalKind(kind);
+    setMobileMenuOpen(false);
+  };
 
   const handlePostSubmit = async (post: NewAssistancePost) => {
     setLoading(true);
@@ -247,7 +298,7 @@ function App() {
       setModalKind(null);
       setView("discover");
       setFilter("all");
-      setToast("Your post is live. Let’s find your travel saathi!");
+      setToast("Your journey is live. Let’s find your travel saathi!");
     } catch (cause) {
       setToast(
         cause instanceof Error
@@ -297,6 +348,7 @@ function App() {
     try {
       await signOutUser();
       setUser(null);
+      setMobileMenuOpen(false);
       setToast("You’ve signed out.");
     } catch (cause) {
       setToast(cause instanceof Error ? cause.message : "Could not sign out.");
@@ -304,468 +356,726 @@ function App() {
   };
 
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${mobileMenuOpen ? "mobile-open" : ""}`}>
-        <a className="brand" href="#" onClick={() => {
-          setView("discover");
-          setMobileMenuOpen(false);
-        }}>
-          <span className="brand-mark"><Plane size={20} strokeWidth={2.5} /></span>
-          <span>travel<span className="brand-light">saathi</span></span>
-        </a>
-
-        <button
-          type="button"
-          className="profile-switch profile-switch-btn"
-          onClick={() => {
-            if (user) {
-              setToast(`Signed in as ${user.email}`);
-            } else {
-              setAuthModalMode("signin");
-              setMobileMenuOpen(false);
-            }
-          }}
-        >
-          <div className={`profile-avatar ${user ? "" : "profile-avatar-guest"}`}>
-            {user ? user.initials : <UsersRound size={15} />}
-          </div>
-          <div className="profile-copy">
-            <strong>{user ? user.name : "Sign in"}</strong>
-            <span>{user ? (user.isPreview ? `${user.email} (preview)` : user.email) : "Email sign in or sign up"}</span>
-          </div>
-          <ChevronDown size={16} className="muted-icon" />
-        </button>
-
-        <p className="nav-label">MENU</p>
-        <nav className="main-nav" aria-label="Main navigation">
-          <button
-            className={`nav-item ${view === "discover" ? "active" : ""}`}
-            onClick={() => {
+    <div className="site-shell">
+      <header className="site-header">
+        <div className="header-inner">
+          <a
+            className="brand"
+            href="#top"
+            onClick={(event) => {
+              event.preventDefault();
               setView("discover");
               setMobileMenuOpen(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           >
-            <Compass size={18} /> Discover
-          </button>
-          <button
-            className={`nav-item ${view === "my-trips" ? "active" : ""}`}
-            onClick={() => {
-              setView("my-trips");
-              setMobileMenuOpen(false);
-            }}
-          >
-            <Plane size={18} /> My trips
-            {interested.length > 0 && <span className="nav-count">{interested.length}</span>}
-          </button>
-          <button
-            className={`nav-item ${view === "messages" ? "active" : ""}`}
-            onClick={() => {
-              setView("messages");
-              setMobileMenuOpen(false);
-              setToast("Messaging will be available when you connect with a traveller.");
-            }}
-          >
-            <MessageCircle size={18} /> Messages
-            <span className="nav-dot" />
-          </button>
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="support-card">
-            <div className="support-icon"><CircleHelp size={17} /></div>
-            <strong>Need a hand?</strong>
-            <p>We’re here to make every journey feel a little easier.</p>
-            <button onClick={() => setToast("Our support team will be here soon.")}>
-              Visit help centre <ArrowUpRight size={14} />
-            </button>
-          </div>
-          <button
-            className="nav-item settings-link"
-            onClick={() => {
-              if (user) {
-                void handleSignOut();
-              } else {
-                setAuthModalMode("signin");
-                setMobileMenuOpen(false);
-              }
-            }}
-          >
-            {user ? <LogOut size={18} /> : <UsersRound size={18} />}
-            {user ? "Sign out" : "Sign in / Sign up"}
-          </button>
-          <div className="sidebar-footer">A little help goes a long way <HeartHandshake size={15} /></div>
-        </div>
-      </aside>
-
-      <main className="main-area">
-        <header className="topbar">
-          <button
-            className="mobile-menu"
-            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen((open) => !open)}
-          >
-            {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
-          </button>
-          <div className="breadcrumb">Home <span>/</span> <strong>{view === "my-trips" ? "My trips" : view === "messages" ? "Messages" : "Discover"}</strong></div>
-          <div className="topbar-actions">
-            <span className={`connection-status ${isBackendApiConfigured ? "connected" : ""}`}>
-              <span /> {isBackendApiConfigured ? "API configured" : "Preview mode"}
+            <BrandMark />
+            <span>
+              <span className="brand-dark">Travel</span>{" "}
+              <span className="brand-accent">Saathi</span>
             </span>
-            <button className="icon-button notification-button" aria-label="Notifications" onClick={() => setToast("You’re all caught up!")}>
-              <Bell size={19} /><i />
+          </a>
+
+          <nav className="desktop-nav" aria-label="Primary navigation">
+            <button
+              className={`nav-pill ${view === "discover" ? "active" : ""}`}
+              onClick={() => setView("discover")}
+            >
+              Discover
+            </button>
+            <button
+              className={`nav-pill ${view === "my-trips" ? "active" : ""}`}
+              onClick={() => setView("my-trips")}
+            >
+              My trips
+              {interested.length > 0 && <span className="nav-count">{interested.length}</span>}
+            </button>
+            <button
+              className={`nav-pill ${view === "messages" ? "active" : ""}`}
+              onClick={() => {
+                setView("messages");
+                setToast("Messaging will be available when you connect with a traveller.");
+              }}
+            >
+              Messages
+            </button>
+            <button className="nav-pill" onClick={() => setSafetyOpen(true)}>
+              Safety
+            </button>
+          </nav>
+
+          <div className="header-actions">
+            <span className={`connection-pill ${isBackendApiConfigured ? "connected" : ""}`}>
+              <i /> {isBackendApiConfigured ? "Live API" : "Preview"}
+            </span>
+            <button
+              type="button"
+              className="header-icon-btn"
+              aria-label="Jump to flight search"
+              onClick={() => {
+                setView("discover");
+                window.setTimeout(() => scrollToListings(true), 40);
+              }}
+            >
+              <Search size={18} />
             </button>
             {user ? (
-              <div className="topbar-user-group">
-                <div className="top-avatar" title={`${user.name} (${user.email})`}>{user.initials}</div>
+              <div className="header-user-group">
                 <button
                   type="button"
-                  className="signout-button"
+                  className="header-avatar"
+                  title={`${user.name} (${user.email})`}
+                  onClick={() => setToast(`Signed in as ${user.email}`)}
+                >
+                  {user.initials}
+                </button>
+                <button
+                  type="button"
+                  className="header-icon-btn signout-icon-btn"
                   aria-label="Sign out"
                   title="Sign out"
                   onClick={() => void handleSignOut()}
                 >
-                  <LogOut size={15} />
+                  <LogOut size={16} />
                 </button>
               </div>
             ) : (
               <button
                 type="button"
-                className="secondary-button topbar-auth-btn"
+                className="header-icon-btn account-icon-btn"
+                aria-label="Sign in or create account"
+                title="Sign in or create account"
                 onClick={() => setAuthModalMode("signin")}
               >
-                Sign in
+                <UserRound size={18} />
               </button>
             )}
-          </div>
-        </header>
-
-        <div className="content">
-          <section className="welcome-row">
-            <div>
-              <p className="eyebrow"><Sparkles size={14} /> TRAVEL FEELS BETTER TOGETHER</p>
-              <h1>{view === "my-trips" ? "Your connections" : view === "messages" ? "Messages" : "Find a friendly face in the skies."}</h1>
-              <p className="welcome-subtitle">
-                {view === "my-trips"
-                  ? "Keep track of the journeys and people you’ve connected with."
-                  : view === "messages"
-                    ? "Your conversations with fellow travellers will show up here."
-                    : "A little help from a co-passenger can make a world of difference."}
-              </p>
-            </div>
-            <button className="primary-button header-cta" onClick={() => openPostForm("request")}>
-              <Plus size={18} /> Post a request
+            <button className="primary-pill header-cta" onClick={() => openPostForm("request")}>
+              Post a Request <ArrowRight size={15} />
             </button>
-          </section>
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((open) => !open)}
+            >
+              {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+            </button>
+          </div>
+        </div>
 
+        {mobileMenuOpen && (
+          <div className="mobile-drawer">
+            <button
+              className={`mobile-nav-item ${view === "discover" ? "active" : ""}`}
+              onClick={() => {
+                setView("discover");
+                setMobileMenuOpen(false);
+              }}
+            >
+              <Compass size={17} /> Discover
+            </button>
+            <button
+              className={`mobile-nav-item ${view === "my-trips" ? "active" : ""}`}
+              onClick={() => {
+                setView("my-trips");
+                setMobileMenuOpen(false);
+              }}
+            >
+              <Plane size={17} /> My trips
+              {interested.length > 0 && <span className="nav-count">{interested.length}</span>}
+            </button>
+            <button
+              className={`mobile-nav-item ${view === "messages" ? "active" : ""}`}
+              onClick={() => {
+                setView("messages");
+                setMobileMenuOpen(false);
+              }}
+            >
+              <MessageCircle size={17} /> Messages
+            </button>
+            <button
+              className="mobile-nav-item"
+              onClick={() => {
+                setSafetyOpen(true);
+                setMobileMenuOpen(false);
+              }}
+            >
+              <ShieldCheck size={17} /> Safety guide
+            </button>
+            <div className="mobile-drawer-divider" />
+            {user ? (
+              <button className="mobile-nav-item" onClick={() => void handleSignOut()}>
+                <LogOut size={17} /> Sign out ({user.name})
+              </button>
+            ) : (
+              <button
+                className="mobile-nav-item"
+                onClick={() => {
+                  setAuthModalMode("signin");
+                  setMobileMenuOpen(false);
+                }}
+              >
+                <UserRound size={17} /> Sign in / Create account
+              </button>
+            )}
+            <button className="primary-pill mobile-drawer-cta" onClick={() => openPostForm("request")}>
+              <Plus size={16} /> Post a Request
+            </button>
+          </div>
+        )}
+      </header>
+
+      <main id="top">
+        {view === "discover" && (
+          <section className="hero-banner">
+            <img
+              className="hero-bg-image"
+              src="/images/hero-sunset.jpg"
+              alt=""
+              aria-hidden="true"
+            />
+            <div className="hero-scrim" aria-hidden="true" />
+            <div className="hero-inner">
+              <div className="hero-copy">
+                <p className="hero-script">Fly Together with</p>
+                <h1>
+                  Travel{" "}
+                  <span className="hero-highlight">
+                    Saathi
+                    <svg className="hero-underline" viewBox="0 0 260 18" fill="none" aria-hidden="true">
+                      <path
+                        d="M4 13C66 2 184 2 256 12"
+                        stroke="url(#underline-grad)"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                      />
+                      <defs>
+                        <linearGradient id="underline-grad" x1="4" y1="12" x2="256" y2="12" gradientUnits="userSpaceOnUse">
+                          <stop stopColor="#ffae2b" />
+                          <stop offset="0.55" stopColor="#f1227b" />
+                          <stop offset="1" stopColor="#6d28e8" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                  </span>
+                </h1>
+                <p className="hero-subtitle">
+                  Find a Kind Co-Passenger. Help Loved Ones Fly Safely.
+                </p>
+
+                <div className="hero-trust-row">
+                  <div className="hero-trust-item">
+                    <span className="hero-trust-icon"><Plane size={15} /></span>
+                    <span>Same-Flight<br />Matching</span>
+                  </div>
+                  <div className="hero-trust-item">
+                    <span className="hero-trust-icon"><ShieldCheck size={15} /></span>
+                    <span>Parcel-Free<br />Safety Pledge</span>
+                  </div>
+                  <div className="hero-trust-item">
+                    <span className="hero-trust-icon"><CircleHelp size={15} /></span>
+                    <span>Live Status<br />& Gates</span>
+                  </div>
+                </div>
+
+                <div className="hero-cta-row">
+                  <button
+                    className="primary-pill hero-cta"
+                    onClick={() => scrollToListings(true)}
+                  >
+                    Start Your Journey <ArrowRight size={16} />
+                  </button>
+                  <button
+                    className="ghost-pill hero-secondary-cta"
+                    onClick={() => openPostForm("offer")}
+                  >
+                    Offer to help
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <div className={`page-container ${view === "discover" ? "discover-overlap" : "subview-container"}`}>
           {view === "messages" ? (
             <section className="empty-panel messages-empty">
-              <div className="empty-icon"><MessageCircle size={25} /></div>
+              <div className="empty-icon"><MessageCircle size={26} /></div>
               <h2>Your conversations start here</h2>
               <p>When you reach out to a co-passenger, you’ll be able to coordinate the little details right here.</p>
-              <button className="secondary-button" onClick={() => setView("discover")}>Explore journeys <ArrowRight size={16} /></button>
+              <button className="primary-pill" onClick={() => setView("discover")}>
+                Explore journeys <ArrowRight size={16} />
+              </button>
             </section>
           ) : (
             <>
-              {view === "discover" && (
-                <section className="hero-card">
-                  <div className="hero-copy">
-                    <span className="hero-kicker">THE JOURNEY STARTS HERE</span>
-                    <h2>Make their first flight<br />feel like they’re not alone.</h2>
-                    <p>Connect with a kind co-passenger who can help your loved ones along the way.</p>
-                    <button className="hero-button" onClick={() => {
-                      document.getElementById("search-flight")?.focus();
-                      document.getElementById("postings")?.scrollIntoView({ behavior: "smooth" });
-                    }}>
-                      Find a travel saathi <ArrowRight size={17} />
-                    </button>
-                  </div>
-                  <div className="hero-art" aria-hidden="true">
-                    <div className="sun-disc" />
-                    <div className="hero-cloud cloud-one" />
-                    <div className="hero-cloud cloud-two" />
-                    <div className="hero-plane"><Plane size={56} fill="currentColor" strokeWidth={1.2} /></div>
-                    <div className="hero-path" />
-                    <div className="hero-stamp"><HeartHandshake size={23} /><span>Here for<br />each other</span></div>
-                    <div className="hero-hill hill-back" />
-                    <div className="hero-hill hill-front" />
-                  </div>
-                  <div className="hero-scribble">✳</div>
-                </section>
-              )}
-
-              <section className="journey-search" id="postings">
-                <div className="search-topline">
-                  <div>
-                    <h2>Find your journey</h2>
-                    <p>Search by flight, city, airport, language, or travel need</p>
-                  </div>
-                  <div className="search-top-actions">
-                    {activeFilterCount > 0 && (
-                      <button className="clear-filters-btn" onClick={resetFilters}>
-                        Clear all ({activeFilterCount})
-                      </button>
-                    )}
+              <section className="search-widget" aria-label="Search journeys">
+                <div className="search-tabs" role="tablist" aria-label="Filter journey type">
+                  {(
+                    [
+                      { id: "all", label: "All Journeys", icon: <Compass size={15} /> },
+                      { id: "request", label: "Need Help", icon: <HeartHandshake size={15} /> },
+                      { id: "offer", label: "Offering Help", icon: <Plane size={15} /> },
+                      { id: "parents", label: "For Parents", icon: <UsersRound size={15} /> },
+                    ] as { id: Filter; label: string; icon: JSX.Element }[]
+                  ).map((tab) => (
                     <button
-                      className={`filter-button ${filtersOpen || activeFilterCount > 0 ? "active" : ""}`}
-                      onClick={() => setFiltersOpen((open) => !open)}
-                      aria-expanded={filtersOpen}
+                      key={tab.id}
+                      role="tab"
+                      aria-selected={filter === tab.id}
+                      className={`search-tab ${filter === tab.id ? "active" : ""}`}
+                      onClick={() => setFilter(tab.id)}
                     >
-                      <SlidersHorizontal size={16} />
-                      Filters
-                      {activeFilterCount > 0 && (
-                        <span className="filter-badge">{activeFilterCount}</span>
-                      )}
+                      {tab.icon}
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="search-card">
+                  <div className="search-grid">
+                    <div className="search-cell cell-wide">
+                      <span className="cell-label">Flight, City or Airport</span>
+                      <div className="cell-control">
+                        <MapPin size={16} className="cell-icon" />
+                        <AirportAutocomplete
+                          id="search-flight"
+                          value={search}
+                          onChange={setSearch}
+                          onSelect={(airport) => setSearch(airport.iata)}
+                          placeholder="e.g. AI 101, Delhi, JFK"
+                          ariaLabel="Search by flight number, city, or airport"
+                          bare
+                        />
+                      </div>
+                    </div>
+
+                    <div className="cell-divider" />
+
+                    <label className="search-cell">
+                      <span className="cell-label">Travel Date</span>
+                      <div className="cell-control">
+                        <CalendarDays size={16} className="cell-icon" />
+                        <input
+                          type="date"
+                          value={dateFilter}
+                          onChange={(event) => setDateFilter(event.target.value)}
+                          aria-label="Filter by travel date"
+                        />
+                        {dateFilter && (
+                          <button
+                            type="button"
+                            className="inline-clear"
+                            aria-label="Clear date filter"
+                            onClick={() => setDateFilter("")}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </label>
+
+                    <div className="cell-divider" />
+
+                    <label className="search-cell">
+                      <span className="cell-label">Language</span>
+                      <div className="cell-control">
+                        <Languages size={16} className="cell-icon" />
+                        <select
+                          value={languageFilter}
+                          onChange={(event) => setLanguageFilter(event.target.value)}
+                          aria-label="Filter by language"
+                        >
+                          <option value="">Any language</option>
+                          {SUPPORTED_LANGUAGES.map((language) => (
+                            <option key={language} value={language}>
+                              {language}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </label>
+
+                    <div className="cell-divider" />
+
+                    <label className="search-cell">
+                      <span className="cell-label">Assistance Need</span>
+                      <div className="cell-control">
+                        <HeartHandshake size={16} className="cell-icon" />
+                        <select
+                          value={tagFilter}
+                          onChange={(event) => setTagFilter(event.target.value)}
+                          aria-label="Filter by assistance need"
+                        >
+                          <option value="">Any need</option>
+                          {ASSISTANCE_TAGS.map((tag) => (
+                            <option key={tag} value={tag}>
+                              {tag}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </label>
+
+                    <button
+                      type="button"
+                      className="search-gradient-btn"
+                      onClick={() => scrollToListings(true)}
+                    >
+                      Search Trips <Search size={16} />
                     </button>
                   </div>
-                </div>
-                <div className="search-fields">
-                  <div className="search-input-wrap">
-                    <Search size={18} />
-                    <AirportAutocomplete
-                      id="search-flight"
-                      value={search}
-                      onChange={setSearch}
-                      onSelect={(airport) => setSearch(airport.iata)}
-                      placeholder="Flight number, city or airport"
-                      ariaLabel="Search by flight number, city, or airport"
-                      bare
-                    />
-                  </div>
-                  <div className="search-divider" />
-                  <label className="search-select-wrap date-wrap" aria-label="Filter by travel date">
-                    <CalendarDays size={17} />
-                    <input
-                      type="date"
-                      value={dateFilter}
-                      onChange={(event) => setDateFilter(event.target.value)}
-                    />
-                    {dateFilter && (
-                      <button
-                        type="button"
-                        className="inline-clear"
-                        aria-label="Clear date filter"
-                        onClick={() => setDateFilter("")}
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
-                  </label>
-                  <button
-                    className="search-submit"
-                    onClick={() => document.getElementById("search-flight")?.focus()}
-                    aria-label="Search"
-                  >
-                    <Search size={19} />
-                  </button>
-                </div>
-                {flightQuickOptions.length > 0 && (
-                  <div className="quick-flight-row" aria-label="Quick flight filters">
-                    <span className="quick-label">Active flights:</span>
-                    {flightQuickOptions.map((code) => {
-                      const active =
-                        search.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") ===
-                        code.toUpperCase().replace(/[^A-Z0-9]/g, "");
-                      return (
-                        <button
-                          key={code}
-                          type="button"
-                          className={`flight-quick-chip ${active ? "selected" : ""}`}
-                          onClick={() => setSearch(active ? "" : code)}
-                        >
-                          <Plane size={11} /> {code}
+
+                  {flightQuickOptions.length > 0 && (
+                    <div className="search-footer-row">
+                      <div className="quick-flight-row" aria-label="Active flights">
+                        <span className="quick-label">Active flights:</span>
+                        {flightQuickOptions.map((code) => {
+                          const active =
+                            search.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") ===
+                            code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+                          return (
+                            <button
+                              key={code}
+                              type="button"
+                              className={`flight-quick-chip ${active ? "selected" : ""}`}
+                              onClick={() => setSearch(active ? "" : code)}
+                            >
+                              <Plane size={11} /> {code}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {activeFilterCount > 0 && (
+                        <button type="button" className="clear-filters-btn" onClick={resetFilters}>
+                          Clear all ({activeFilterCount})
                         </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {filtersOpen && (
-                  <div className="expanded-filters">
-                    <div className="expanded-filter-group">
-                      <label htmlFor="filter-language">Language spoken</label>
-                      <select
-                        id="filter-language"
-                        value={languageFilter}
-                        onChange={(event) => setLanguageFilter(event.target.value)}
-                      >
-                        <option value="">All languages</option>
-                        {SUPPORTED_LANGUAGES.map((language) => (
-                          <option key={language} value={language}>
-                            {language}
-                          </option>
-                        ))}
-                      </select>
+                      )}
                     </div>
-                    <div className="expanded-filter-group">
-                      <label htmlFor="filter-need">Assistance need</label>
-                      <select
-                        id="filter-need"
-                        value={tagFilter}
-                        onChange={(event) => setTagFilter(event.target.value)}
-                      >
-                        <option value="">All needs</option>
-                        {ASSISTANCE_TAGS.map((tag) => (
-                          <option key={tag} value={tag}>
-                            {tag}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </section>
 
-              <div className="listing-heading">
-                <div>
-                  <h2>{view === "my-trips" ? "Trips you’re connected to" : "Journeys looking for a saathi"}</h2>
-                  <p>{view === "my-trips" ? "A good journey begins with a good connection." : "Real people, sharing the same skies."}</p>
-                </div>
-                {view === "discover" && (
-                  <div className="tabs" role="tablist" aria-label="Post type">
-                    {(["all", "request", "offer"] as Filter[]).map((option) => (
-                      <button
-                        key={option}
-                        role="tab"
-                        aria-selected={filter === option}
-                        className={filter === option ? "selected" : ""}
-                        onClick={() => setFilter(option)}
-                      >
-                        {option === "all" ? "All journeys" : option === "request" ? "Requests" : "Offers"}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {view === "discover" && (
+                <>
+                  <section className="feature-strip" aria-label="Why Travel Saathi">
+                    <div className="feature-strip-items">
+                      <div className="feature-item">
+                        <span className="feature-icon icon-blue"><Plane size={16} /></span>
+                        <span>Same-Flight Buddies</span>
+                      </div>
+                      <div className="feature-item">
+                        <span className="feature-icon icon-amber"><Globe2 size={16} /></span>
+                        <span>Language Matched</span>
+                      </div>
+                      <div className="feature-item">
+                        <span className="feature-icon icon-teal"><ShieldCheck size={16} /></span>
+                        <span>Wheelchair Aware</span>
+                      </div>
+                      <div className="feature-item">
+                        <span className="feature-icon icon-pink"><Heart size={16} /></span>
+                        <span>Voluntary & Safe</span>
+                      </div>
+                    </div>
+                    <span className="feature-script">Fly Together, Worry Less</span>
+                  </section>
 
-              {loadError && <div className="inline-error" role="alert">{loadError}</div>}
-              <section className="post-grid" aria-live="polite">
-                {visiblePosts.map((post) => (
-                  <article className="post-card" key={post.id}>
-                    <div className="post-top">
-                      <div className="post-badges">
-                        <span className={`post-kind ${post.kind}`}>
-                          {post.kind === "request" ? "Looking for help" : "Offering help"}
-                        </span>
-                        {post.kind === "request" && post.requestFor === "someone_else" && post.travelerRelation && (
-                          <span className="post-for-badge">
-                            <UsersRound size={11} />
-                            For {relationLabel(post.travelerRelation).toLowerCase()}
-                          </span>
-                        )}
+                  <section className="routes-showcase">
+                    <div className="section-header-row">
+                      <div>
+                        <h2>Popular Routes</h2>
+                        <p>Major hubs where families most often coordinate a travel saathi</p>
                       </div>
-                      <div className="post-top-actions">
-                        <button
-                          className="save-button"
-                          aria-label={`Share ${post.flight} journey`}
-                          title="Share to WhatsApp or copy link"
-                          onClick={() => void handleShare(post)}
-                        >
-                          <Share2 size={14} />
-                        </button>
-                        <button
-                          className={`save-button ${interested.includes(post.id) ? "saved" : ""}`}
-                          aria-label={interested.includes(post.id) ? "Remove from my trips" : "Save to my trips"}
-                          onClick={() => handleConnect(post)}
-                        >
-                          {interested.includes(post.id) ? <Check size={17} /> : <HeartHandshake size={17} />}
-                        </button>
-                      </div>
-                    </div>
-                    <h3>{post.title}</h3>
-                    <div className="flight-route">
-                      <div className="airport">
-                        <strong>{airportCode(post.from)}</strong>
-                        <span>{airportCity(post.from)}</span>
-                      </div>
-                      <div className="route-line"><span /><Plane size={15} /><span /></div>
-                      <div className="airport right">
-                        <strong>{airportCode(post.to)}</strong>
-                        <span>{airportCity(post.to)}</span>
-                      </div>
-                    </div>
-                    <div className="flight-meta">
-                      <span title={getAirlineName(post.flight) || undefined}>
-                        <Plane size={14} /> {post.flight}
-                      </span>
-                      <span><CalendarDays size={14} /> {dateLabel(post.date)}</span>
-                      <span><Clock3 size={14} /> {post.time}</span>
-                    </div>
-                    <div className="flight-extra-row">
-                      <span className="airline-tag">{getAirlineName(post.flight) || "Scheduled flight"}</span>
-                      <a
-                        className="track-status-link"
-                        href={buildFlightTrackerUrl(post.flight)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        className="outline-pill-btn"
+                        onClick={() => {
+                          resetFilters();
+                          scrollToListings(false);
+                        }}
                       >
-                        Track status <ExternalLink size={11} />
-                      </a>
+                        View All Trips <ArrowRight size={14} />
+                      </button>
                     </div>
-                    <p className="post-details">{post.details}</p>
-                    {((post.languages && post.languages.length > 0) ||
-                      (post.assistanceTags && post.assistanceTags.length > 0)) && (
-                      <div className="post-tags">
-                        {post.languages?.slice(0, 3).map((language) => (
-                          <span key={`lang-${language}`} className="tag-chip language-chip">
-                            {language}
-                          </span>
-                        ))}
-                        {post.assistanceTags?.slice(0, 3).map((tag) => (
-                          <span key={`tag-${tag}`} className="tag-chip need-chip">
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {post.assistanceTags?.includes("Wheelchair") && (
-                      <p className="wheelchair-card-note">
-                        Tip: Also request free airline wheelchair assistance 48h+ before departure.
-                      </p>
-                    )}
-                    <div className="post-divider" />
-                    <div className="post-user-row">
-                      <div className="user-avatar">{post.initials}</div>
-                      <div className="user-name">
-                        <strong>{post.name}</strong>
-                        {post.kind === "request" && post.requestFor === "someone_else" && post.travelerName ? (
-                          <span className="traveler-sublabel">Traveller: {post.travelerName}</span>
-                        ) : (
-                          post.verified && <span className="verified-label"><ShieldCheck size={13} /> Community member</span>
-                        )}
-                      </div>
-                      <div className="contribution">
-                        <strong>{post.currency === "USD" ? "$" : post.currency} {post.amount}</strong>
-                        <span>{post.negotiable ? "open to chat" : "suggested"}</span>
-                      </div>
+                    <div className="routes-grid">
+                      {POPULAR_ROUTES.map((route) => {
+                        const selected = search.trim().toLowerCase() === route.query.toLowerCase();
+                        return (
+                          <button
+                            key={route.city}
+                            type="button"
+                            className={`route-photo-card ${selected ? "selected" : ""}`}
+                            onClick={() => {
+                              setSearch(selected ? "" : route.query);
+                              scrollToListings(false);
+                            }}
+                          >
+                            <img src={route.image} alt={route.city} loading="lazy" />
+                            <span className="route-photo-scrim" aria-hidden="true" />
+                            <span className="route-photo-footer">
+                              <span className="route-photo-city">
+                                <MapPin size={14} /> {route.city}
+                              </span>
+                              <span className="route-photo-arrow" aria-hidden="true">
+                                <ArrowRight size={13} />
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <button
-                      className={`connect-button ${interested.includes(post.id) ? "connected-button" : ""}`}
-                      onClick={() => handleConnect(post)}
-                    >
-                      {interested.includes(post.id) ? <><CheckCircle2 size={16} /> Interest sent</> : <> {post.kind === "request" ? "Offer to help" : "Ask about this trip"} <ArrowRight size={16} /></>}
-                    </button>
-                  </article>
-                ))}
-                {visiblePosts.length === 0 && (
-                  <div className="empty-results">
-                    <div className="empty-icon"><Search size={23} /></div>
-                    <h3>{view === "my-trips" ? "No connections just yet" : "No journeys found"}</h3>
-                    <p>{view === "my-trips" ? "Save a journey you’re interested in and it’ll be waiting here." : "Try another flight number or destination, or be the first to post."}</p>
-                    {view === "discover" && <button className="secondary-button" onClick={() => openPostForm("request")}>Post a request <ArrowRight size={16} /></button>}
+                  </section>
+                </>
+              )}
+
+              <section className="listings-section" id="postings">
+                <div className="section-header-row">
+                  <div>
+                    <h2>
+                      {view === "my-trips"
+                        ? "Trips you’re connected to"
+                        : "Journeys looking for a saathi"}
+                      <span className="results-count">{visiblePosts.length}</span>
+                    </h2>
+                    <p>
+                      {view === "my-trips"
+                        ? "A good journey begins with a good connection."
+                        : "Real families and travellers sharing the same skies."}
+                    </p>
                   </div>
-                )}
+                  <button
+                    type="button"
+                    className="primary-pill section-cta"
+                    onClick={() => openPostForm("request")}
+                  >
+                    <Plus size={15} /> Post a Journey
+                  </button>
+                </div>
+
+                {loadError && <div className="inline-error" role="alert">{loadError}</div>}
+                <div className="post-grid" aria-live="polite">
+                  {visiblePosts.map((post) => (
+                    <article className="post-card" key={post.id}>
+                      <div className="post-top">
+                        <div className="post-badges">
+                          <span className={`post-kind ${post.kind}`}>
+                            {post.kind === "request" ? "Looking for help" : "Offering help"}
+                          </span>
+                          {post.kind === "request" &&
+                            post.requestFor === "someone_else" &&
+                            post.travelerRelation && (
+                              <span className="post-for-badge">
+                                <UsersRound size={11} />
+                                For {relationLabel(post.travelerRelation).toLowerCase()}
+                              </span>
+                            )}
+                        </div>
+                        <div className="post-top-actions">
+                          <button
+                            className="save-button"
+                            aria-label={`Share ${post.flight} journey`}
+                            title="Share to WhatsApp or copy link"
+                            onClick={() => void handleShare(post)}
+                          >
+                            <Share2 size={14} />
+                          </button>
+                          <button
+                            className={`save-button ${interested.includes(post.id) ? "saved" : ""}`}
+                            aria-label={
+                              interested.includes(post.id)
+                                ? "Remove from my trips"
+                                : "Save to my trips"
+                            }
+                            onClick={() => handleConnect(post)}
+                          >
+                            {interested.includes(post.id) ? (
+                              <Check size={16} />
+                            ) : (
+                              <HeartHandshake size={16} />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <h3>{post.title}</h3>
+
+                      <div className="flight-route">
+                        <div className="airport">
+                          <strong>{airportCode(post.from)}</strong>
+                          <span>{airportCity(post.from)}</span>
+                        </div>
+                        <div className="route-line">
+                          <span />
+                          <Plane size={15} />
+                          <span />
+                        </div>
+                        <div className="airport right">
+                          <strong>{airportCode(post.to)}</strong>
+                          <span>{airportCity(post.to)}</span>
+                        </div>
+                      </div>
+
+                      <div className="flight-meta">
+                        <span title={getAirlineName(post.flight) || undefined}>
+                          <Plane size={13} /> {post.flight}
+                        </span>
+                        <span>
+                          <CalendarDays size={13} /> {dateLabel(post.date)}
+                        </span>
+                        <span>
+                          <Clock3 size={13} /> {post.time}
+                        </span>
+                      </div>
+
+                      <div className="flight-extra-row">
+                        <span className="airline-tag">
+                          {getAirlineName(post.flight) || "Scheduled flight"}
+                        </span>
+                        <a
+                          className="track-status-link"
+                          href={buildFlightTrackerUrl(post.flight)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Track status <ExternalLink size={11} />
+                        </a>
+                      </div>
+
+                      <p className="post-details">{post.details}</p>
+
+                      {((post.languages && post.languages.length > 0) ||
+                        (post.assistanceTags && post.assistanceTags.length > 0)) && (
+                        <div className="post-tags">
+                          {post.languages?.slice(0, 3).map((language) => (
+                            <span key={`lang-${language}`} className="tag-chip language-chip">
+                              {language}
+                            </span>
+                          ))}
+                          {post.assistanceTags?.slice(0, 3).map((tag) => (
+                            <span key={`tag-${tag}`} className="tag-chip need-chip">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {post.assistanceTags?.includes("Wheelchair") && (
+                        <p className="wheelchair-card-note">
+                          Tip: Also request free airline wheelchair assistance 48h+ before departure.
+                        </p>
+                      )}
+
+                      <div className="post-divider" />
+
+                      <div className="post-user-row">
+                        <div className="user-avatar">{post.initials}</div>
+                        <div className="user-name">
+                          <strong>{post.name}</strong>
+                          {post.kind === "request" &&
+                          post.requestFor === "someone_else" &&
+                          post.travelerName ? (
+                            <span className="traveler-sublabel">
+                              Traveller: {post.travelerName}
+                            </span>
+                          ) : (
+                            post.verified && (
+                              <span className="verified-label">
+                                <ShieldCheck size={12} /> Community member
+                              </span>
+                            )
+                          )}
+                        </div>
+                        <div className="contribution">
+                          <strong>
+                            {post.currency === "USD" ? "$" : post.currency} {post.amount}
+                          </strong>
+                          <span>{post.negotiable ? "open to chat" : "suggested"}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        className={`connect-button ${
+                          interested.includes(post.id) ? "connected-button" : ""
+                        }`}
+                        onClick={() => handleConnect(post)}
+                      >
+                        {interested.includes(post.id) ? (
+                          <>
+                            <CheckCircle2 size={16} /> Interest sent
+                          </>
+                        ) : (
+                          <>
+                            {post.kind === "request" ? "Offer to help" : "Ask about this trip"}{" "}
+                            <ArrowRight size={15} />
+                          </>
+                        )}
+                      </button>
+                    </article>
+                  ))}
+
+                  {visiblePosts.length === 0 && (
+                    <div className="empty-results">
+                      <div className="empty-icon">
+                        <Search size={23} />
+                      </div>
+                      <h3>
+                        {view === "my-trips" ? "No connections just yet" : "No journeys found"}
+                      </h3>
+                      <p>
+                        {view === "my-trips"
+                          ? "Save a journey you’re interested in and it’ll be waiting here."
+                          : "Try another flight number or city, or be the first to post this route."}
+                      </p>
+                      {view === "discover" && (
+                        <button
+                          className="primary-pill"
+                          onClick={() => openPostForm("request")}
+                        >
+                          Post a request <ArrowRight size={15} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </section>
 
               <section className="bottom-note">
-                <div className="note-icon"><ShieldCheck size={20} /></div>
-                <div><strong>A small kindness, with everyone’s comfort in mind.</strong><p>Never carry parcels or electronics for others. Assistance is voluntary and complements free airline special assistance.</p></div>
-                <button aria-label="Learn about safety" onClick={() => setSafetyOpen(true)}><ArrowUpRight size={18} /></button>
+                <div className="note-icon"><ShieldCheck size={21} /></div>
+                <div>
+                  <strong>A small kindness, with everyone’s safety in mind.</strong>
+                  <p>
+                    Never carry parcels or electronics for others. Assistance is voluntary and
+                    complements free airline wheelchair & special assistance.
+                  </p>
+                </div>
+                <button
+                  className="outline-pill-btn safety-btn"
+                  onClick={() => setSafetyOpen(true)}
+                >
+                  Safety Guide <ArrowUpRight size={15} />
+                </button>
               </section>
             </>
           )}
-          <footer className="page-footer">Made with care for families everywhere <HeartHandshake size={14} /></footer>
         </div>
       </main>
+
+      <footer className="site-footer">
+        <div className="footer-inner">
+          <div className="brand">
+            <BrandMark />
+            <span>
+              <span className="brand-dark">Travel</span>{" "}
+              <span className="brand-accent">Saathi</span>
+            </span>
+          </div>
+          <p className="footer-copy">
+            Made with care for families everywhere <HeartHandshake size={14} />
+          </p>
+        </div>
+      </footer>
 
       {modalKind && (
         <PostModal
@@ -793,7 +1103,14 @@ function App() {
         />
       )}
       {safetyOpen && <SafetyGuideModal onClose={() => setSafetyOpen(false)} />}
-      {toast && <div className="toast" role="status"><CheckCircle2 size={18} /> {toast}<button aria-label="Dismiss" onClick={() => setToast("")}><X size={15} /></button></div>}
+      {toast && (
+        <div className="toast" role="status">
+          <CheckCircle2 size={18} /> {toast}
+          <button aria-label="Dismiss" onClick={() => setToast("")}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -1130,32 +1447,54 @@ function PostModal({
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
-    }}>
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <section className="post-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div className="modal-header">
           <div>
             <p className="eyebrow"><HeartHandshake size={14} /> YOUR JOURNEY, YOUR WAY</p>
-            <h2 id="modal-title">{kind === "request" ? "Ask for a helping hand" : "Offer a helping hand"}</h2>
+            <h2 id="modal-title">
+              {kind === "request" ? "Ask for a helping hand" : "Offer a helping hand"}
+            </h2>
             <p>
               {isForSomeoneElse
                 ? "Share the trip details and find a kind co-passenger for your loved one."
                 : "Share the trip details and find someone on the same journey."}
             </p>
           </div>
-          <button className="icon-button close-modal" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
+          <button className="icon-button close-modal" aria-label="Close dialog" onClick={onClose}>
+            <X size={20} />
+          </button>
         </div>
+
         <div className="kind-toggle" role="group" aria-label="Post type">
-          <button className={kind === "request" ? "active" : ""} onClick={() => onKindChange("request")} type="button">I need help</button>
-          <button className={kind === "offer" ? "active" : ""} onClick={() => onKindChange("offer")} type="button">I can help</button>
+          <button
+            className={kind === "request" ? "active" : ""}
+            onClick={() => onKindChange("request")}
+            type="button"
+          >
+            I need help
+          </button>
+          <button
+            className={kind === "offer" ? "active" : ""}
+            onClick={() => onKindChange("offer")}
+            type="button"
+          >
+            I can help
+          </button>
         </div>
+
         {!defaultName && (
           <div className="post-signin-hint">
             <span>Have an account? Sign in to prefill your name.</span>
             <button type="button" onClick={onRequestSignIn}>Sign in</button>
           </div>
         )}
+
         <form className="post-form" onSubmit={submit}>
           {kind === "request" && (
             <div className="request-for-section">
@@ -1179,12 +1518,15 @@ function PostModal({
               {isForSomeoneElse && (
                 <div className="traveler-panel">
                   <div className="form-grid">
-                    <label>
-                      Traveller’s relationship
+                    <div className="field-group">
+                      <label htmlFor="traveler-relation">Traveller’s relationship</label>
                       <select
+                        id="traveler-relation"
                         name="travelerRelation"
                         value={travelerRelation}
-                        onChange={(event) => setTravelerRelation(event.target.value as TravelerRelation)}
+                        onChange={(event) =>
+                          setTravelerRelation(event.target.value as TravelerRelation)
+                        }
                       >
                         {RELATION_OPTIONS.map((option) => (
                           <option key={option.value} value={option.value}>
@@ -1192,20 +1534,22 @@ function PostModal({
                           </option>
                         ))}
                       </select>
-                    </label>
-                    <label>
-                      Traveller’s name (optional)
+                    </div>
+                    <div className="field-group">
+                      <label htmlFor="traveler-name">Traveller’s name (optional)</label>
                       <input
+                        id="traveler-name"
                         name="travelerName"
                         maxLength={80}
                         placeholder="e.g. Sunita M."
                       />
-                    </label>
+                    </div>
                   </div>
                 </div>
               )}
             </div>
           )}
+
           <div className="form-grid">
             <div className="field-group">
               <label htmlFor="post-name">Your name</label>
@@ -1268,6 +1612,7 @@ function PostModal({
                 )}
               </button>
             </div>
+
             {(lookupError || lookupMatches.length > 0) && (
               <div className="lookup-span">
                 {lookupError && <p className="lookup-error" role="status">{lookupError}</p>}
@@ -1286,7 +1631,8 @@ function PostModal({
                         onClick={() => applyFlightMatch(match, index)}
                       >
                         <strong>
-                          {match.fromCode || airportCode(match.from)} → {match.toCode || airportCode(match.to)}
+                          {match.fromCode || airportCode(match.from)} →{" "}
+                          {match.toCode || airportCode(match.to)}
                         </strong>
                         <span>
                           {match.departureTime || "TBA"} · {match.flight}
@@ -1300,7 +1646,8 @@ function PostModal({
                   <div className="flight-lookup-card" role="status">
                     <div className="lookup-card-top">
                       <strong>
-                        {lookupResult.airline || detectedAirline || lookupResult.flight} · {lookupResult.flight}
+                        {lookupResult.airline || detectedAirline || lookupResult.flight} ·{" "}
+                        {lookupResult.flight}
                       </strong>
                       <span className="lookup-status-pill">
                         {lookupResult.status || "Scheduled"}
@@ -1309,7 +1656,9 @@ function PostModal({
                     </div>
                     <div className="lookup-card-meta">
                       {lookupResult.fromCode && lookupResult.toCode && (
-                        <span>{lookupResult.fromCode} → {lookupResult.toCode}</span>
+                        <span>
+                          {lookupResult.fromCode} → {lookupResult.toCode}
+                        </span>
                       )}
                       {lookupResult.departureTerminal && (
                         <span>Dep T{lookupResult.departureTerminal}</span>
@@ -1329,6 +1678,7 @@ function PostModal({
                 )}
               </div>
             )}
+
             <div className="field-group">
               <label htmlFor="post-from">Flying from</label>
               <AirportAutocomplete
@@ -1379,6 +1729,7 @@ function PostModal({
               </a>
             </div>
           </div>
+
           <div className="chips-section">
             <span className="field-label">Languages spoken</span>
             <div className="chip-grid" role="group" aria-label="Languages spoken">
@@ -1394,6 +1745,7 @@ function PostModal({
               ))}
             </div>
           </div>
+
           <div className="chips-section">
             <span className="field-label">
               {kind === "request" ? "What kind of help would be useful?" : "How can you help?"}
@@ -1411,14 +1763,18 @@ function PostModal({
               ))}
             </div>
           </div>
+
           {(selectedTags.includes("Wheelchair") || isForSomeoneElse) && (
             <div className="wheelchair-reminder">
               <ShieldCheck size={15} />
               <span>
-                <strong>Tip:</strong> Also request free official airline wheelchair/special assistance at least 48 hours before departure. Travel Saathi is a friendly complement, not a replacement.
+                <strong>Tip:</strong> Also request free official airline wheelchair/special
+                assistance at least 48 hours before departure. Travel Saathi is a friendly
+                complement, not a replacement.
               </span>
             </div>
           )}
+
           <label className="full-label">
             A little about this journey
             <textarea
@@ -1432,11 +1788,26 @@ function PostModal({
               required
             />
           </label>
+
           <div className="payment-row">
-            <div className="payment-description"><strong>Suggested thank-you amount</strong><span>You and your co-passenger can agree on the amount together.</span></div>
-            <div className="amount-input"><select name="currency" aria-label="Currency"><option>USD</option><option>INR</option><option>CAD</option><option>GBP</option></select><input name="amount" type="number" min="0" defaultValue="40" aria-label="Amount" required /></div>
+            <div className="payment-description">
+              <strong>Suggested thank-you amount</strong>
+              <span>You and your co-passenger can agree on the amount together.</span>
+            </div>
+            <div className="amount-input">
+              <select name="currency" aria-label="Currency">
+                <option>USD</option>
+                <option>INR</option>
+                <option>CAD</option>
+                <option>GBP</option>
+              </select>
+              <input name="amount" type="number" min="0" defaultValue="40" aria-label="Amount" required />
+            </div>
           </div>
-          <label className="checkbox-row"><input type="checkbox" name="negotiable" defaultChecked /> I’m happy to discuss the amount</label>
+
+          <label className="checkbox-row">
+            <input type="checkbox" name="negotiable" defaultChecked /> I’m happy to discuss the amount
+          </label>
           <label className="checkbox-row safety-pledge">
             <input
               type="checkbox"
@@ -1446,11 +1817,17 @@ function PostModal({
             />
             No parcels or electronics — I’ll keep assistance voluntary and meet in public airport areas.
           </label>
+
           {formError && <div className="form-error" role="alert">{formError}</div>}
-          <p className="form-footnote"><ShieldCheck size={15} /> Identity checks are coming soon. Please only share details you’re comfortable making public.</p>
+          <p className="form-footnote">
+            <ShieldCheck size={15} /> Identity checks are coming soon. Please only share details
+            you’re comfortable making public.
+          </p>
           <div className="modal-actions">
             <button type="button" className="cancel-button" onClick={onClose}>Cancel</button>
-            <button type="submit" className="primary-button" disabled={loading}>{loading ? "Publishing…" : "Publish journey"} <ArrowRight size={16} /></button>
+            <button type="submit" className="primary-button" disabled={loading}>
+              {loading ? "Publishing…" : "Publish journey"} <ArrowRight size={16} />
+            </button>
           </div>
         </form>
       </section>

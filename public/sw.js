@@ -1,4 +1,4 @@
-const CACHE_NAME = "travel-saathi-shell-v1";
+const CACHE_NAME = "travel-saathi-shell-v2";
 const APP_SHELL_PATH = "/";
 
 self.addEventListener("install", (event) => {
@@ -63,7 +63,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/pwa-icon")) {
+  if (
+    url.pathname.startsWith("/assets/") ||
+    url.pathname.startsWith("/images/") ||
+    url.pathname.startsWith("/pwa-icon")
+  ) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
