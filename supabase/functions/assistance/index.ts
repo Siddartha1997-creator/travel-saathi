@@ -97,7 +97,12 @@ Deno.serve(async (request) => {
     if (error) throw error;
     return jsonResponse(toClientPost(data as Record<string, unknown>), 201);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message =
+      error instanceof Error
+        ? error.message
+        : error && typeof error === "object" && "message" in error
+          ? String((error as { message: unknown }).message)
+          : JSON.stringify(error);
     console.error("Assistance Edge Function failed:", message);
     return jsonResponse({ message: "Could not complete the assistance request." }, 500);
   }

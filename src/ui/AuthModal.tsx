@@ -16,10 +16,11 @@ import {
   sendPasswordReset,
   signInWithEmail,
   signUpWithEmail,
+  updatePassword,
   type AuthUser,
 } from "../backend/auth";
 
-export type AuthMode = "signin" | "signup" | "reset";
+export type AuthMode = "signin" | "signup" | "reset" | "update-password";
 
 export function AuthModal({
   initialMode = "signin",
@@ -59,13 +60,22 @@ export function AuthModal({
     setError("");
     setNotice("");
 
-    if (mode === "signup" && password !== confirmPassword) {
+    if ((mode === "signup" || mode === "update-password") && password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
 
     setLoading(true);
     try {
+      if (mode === "update-password") {
+        const message = await updatePassword(password);
+        setNotice(message);
+        setPassword("");
+        setConfirmPassword("");
+        window.setTimeout(() => onClose(), 1200);
+        return;
+      }
+
       if (mode === "reset") {
         const message = await sendPasswordReset(email);
         setNotice(message);
@@ -106,13 +116,17 @@ export function AuthModal({
       ? "Create your account"
       : mode === "reset"
         ? "Reset your password"
-        : "Welcome back";
+        : mode === "update-password"
+          ? "Set a new password"
+          : "Welcome back";
   const subtitle =
     mode === "signup"
       ? "Join Travel Saathi to post journeys and connect with co-passengers."
       : mode === "reset"
         ? "Enter your email and we’ll send you a link to choose a new password."
-        : "Sign in with your email to manage your journeys and profile.";
+        : mode === "update-password"
+          ? "Choose a new password for your Travel Saathi account."
+          : "Sign in with your email to manage your journeys and profile.";
 
   return (
     <div
@@ -133,7 +147,7 @@ export function AuthModal({
           </button>
         </div>
 
-        {mode !== "reset" && (
+        {mode !== "reset" && mode !== "update-password" && (
           <div className="kind-toggle" role="tablist" aria-label="Authentication mode">
             <button
               type="button"
@@ -181,21 +195,23 @@ export function AuthModal({
             </div>
           )}
 
-          <div className="field-group">
-            <label htmlFor="auth-email">Email address</label>
-            <div className="auth-input-wrap">
-              <Mail size={15} />
-              <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@example.com"
-                required
-              />
+          {mode !== "update-password" && (
+            <div className="field-group">
+              <label htmlFor="auth-email">Email address</label>
+              <div className="auth-input-wrap">
+                <Mail size={15} />
+                <input
+                  id="auth-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@example.com"
+                  required
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {mode !== "reset" && (
             <div className="field-group">
@@ -235,7 +251,7 @@ export function AuthModal({
             </div>
           )}
 
-          {mode === "signup" && (
+          {(mode === "signup" || mode === "update-password") && (
             <div className="field-group">
               <label htmlFor="auth-confirm-password">Confirm password</label>
               <div className="auth-input-wrap">
@@ -273,10 +289,16 @@ export function AuthModal({
               </button>
             )}
             <button type="submit" className="primary-button" disabled={loading}>
-              {loading ? (
+                  {loading ? (
                 <>
                   <Loader2 size={14} className="spin" />
-                  {mode === "signup" ? "Creating…" : mode === "reset" ? "Sending…" : "Signing in…"}
+                  {mode === "signup"
+                    ? "Creating…"
+                    : mode === "reset"
+                      ? "Sending…"
+                      : mode === "update-password"
+                        ? "Updating…"
+                        : "Signing in…"}
                 </>
               ) : (
                 <>
@@ -284,7 +306,9 @@ export function AuthModal({
                     ? "Create account"
                     : mode === "reset"
                       ? "Send reset link"
-                      : "Sign in"}
+                      : mode === "update-password"
+                        ? "Update password"
+                        : "Sign in"}
                   <ArrowRight size={15} />
                 </>
               )}

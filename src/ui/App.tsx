@@ -189,8 +189,12 @@ function App() {
     void getCurrentAuthUser().then((loadedUser) => {
       if (active) setUser(loadedUser);
     });
-    const unsubscribe = subscribeToAuthChanges((nextUser) => {
-      if (active) setUser(nextUser);
+    const unsubscribe = subscribeToAuthChanges((nextUser, event) => {
+      if (!active) return;
+      setUser(nextUser);
+      if (event === "PASSWORD_RECOVERY") {
+        setAuthModalMode("update-password");
+      }
     });
     return () => {
       active = false;

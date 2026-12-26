@@ -85,10 +85,12 @@ export async function getAccessToken(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-export function subscribeToAuthChanges(onChange: (user: AuthUser | null) => void): () => void {
+export function subscribeToAuthChanges(
+  onChange: (user: AuthUser | null, event?: string) => void,
+): () => void {
   if (!supabase) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-    onChange(session?.user ? mapSupabaseUser(session.user) : null);
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    onChange(session?.user ? mapSupabaseUser(session.user) : null, event);
   });
   return () => data.subscription.unsubscribe();
 }
@@ -199,6 +201,18 @@ export async function sendPasswordReset(email: string): Promise<string> {
   }
 
   return "Preview mode: connect Supabase Auth to send real password reset emails.";
+}
+
+export async function updatePassword(newPassword: string): Promise<string> {
+  if (newPassword.length < 6) {
+    throw new Error("Password must be at least 6 characters.");
+  }
+  if (!supabase) {
+    throw new Error("Connect Supabase Auth env vars to update your password.");
+  }
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw new Error(error.message);
+  return "Your password has been updated.";
 }
 
 export async function signOutUser(): Promise<void> {
