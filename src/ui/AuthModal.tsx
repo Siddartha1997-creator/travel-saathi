@@ -24,10 +24,12 @@ export type AuthMode = "signin" | "signup" | "reset" | "update-password";
 
 export function AuthModal({
   initialMode = "signin",
+  promptMessage,
   onClose,
   onAuthenticated,
 }: {
   initialMode?: AuthMode;
+  promptMessage?: string;
   onClose: () => void;
   onAuthenticated: (user: AuthUser, message?: string) => void;
 }) {
@@ -167,6 +169,13 @@ export function AuthModal({
             >
               Create account
             </button>
+          </div>
+        )}
+
+        {promptMessage && (
+          <div className="auth-notice" role="status" style={{ marginBottom: 14 }}>
+            <ShieldCheck size={15} />
+            <span>{promptMessage}</span>
           </div>
         )}
 

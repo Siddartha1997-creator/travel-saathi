@@ -31,9 +31,12 @@ import {
   X,
 } from "lucide-react";
 import {
+  addPostInterest,
   createAssistancePost,
   listAssistancePosts,
+  listUserInterests,
   lookupFlight,
+  removePostInterest,
 } from "../backend/assistance";
 import type {
   AssistancePost,
@@ -191,8 +194,11 @@ function App() {
   });
   const [modalKind, setModalKind] = useState<PostKind | null>(null);
   const [authModalMode, setAuthModalMode] = useState<AuthMode | null>(null);
+  const [authPrompt, setAuthPrompt] = useState("");
+  const [pendingConnectPost, setPendingConnectPost] = useState<AssistancePost | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [interested, setInterested] = useState<string[]>([]);
+  const [connectingIds, setConnectingIds] = useState<string[]>([]);
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -238,6 +244,29 @@ function App() {
       unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setInterested([]);
+      return;
+    }
+    let active = true;
+    void listUserInterests(user.id)
+      .then((postIds) => {
+        if (active) setInterested(postIds);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          console.error(
+            "Could not load saved trip connections:",
+            cause instanceof Error ? cause.message : String(cause),
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!toast) return;
@@ -389,17 +418,44 @@ function App() {
     }
   };
 
-  const handleConnect = (post: AssistancePost) => {
-    setInterested((current) =>
-      current.includes(post.id)
-        ? current.filter((id) => id !== post.id)
-        : [...current, post.id],
-    );
-    setToast(
-      interested.includes(post.id)
-        ? "Removed from My trips."
-        : `Interest sent to ${post.name}. You can coordinate the details together.`,
-    );
+  const handleConnect = async (post: AssistancePost) => {
+    if (!user) {
+      setPendingConnectPost(post);
+      setAuthPrompt(
+        post.kind === "request"
+          ? `Sign in to offer help to ${post.name} on ${post.flight}.`
+          : `Sign in to ask ${post.name} about ${post.flight}.`,
+      );
+      setAuthModalMode("signin");
+      return;
+    }
+    if (connectingIds.includes(post.id)) return;
+
+    const alreadyInterested = interested.includes(post.id);
+    setConnectingIds((current) => [...current, post.id]);
+    try {
+      if (alreadyInterested) {
+        await removePostInterest(user.id, post.id);
+        setInterested((current) => current.filter((id) => id !== post.id));
+        setToast("Removed from My trips.");
+      } else {
+        await addPostInterest(user.id, post.id);
+        setInterested((current) => (current.includes(post.id) ? current : [post.id, ...current]));
+        setToast(
+          post.kind === "request"
+            ? `Offer sent to ${post.name}. Saved to My trips.`
+            : `Interest sent to ${post.name}. Saved to My trips.`,
+        );
+      }
+    } catch (cause) {
+      setToast(
+        cause instanceof Error
+          ? cause.message
+          : "Could not update your trip connection. Please try again.",
+      );
+    } finally {
+      setConnectingIds((current) => current.filter((id) => id !== post.id));
+    }
   };
 
   const handleShare = async (post: AssistancePost) => {
@@ -443,6 +499,8 @@ function App() {
     try {
       await signOutUser();
       setUser(null);
+      setInterested([]);
+      setPendingConnectPost(null);
       setMobileMenuOpen(false);
       setToast("You’ve signed out.");
     } catch (cause) {
@@ -1008,12 +1066,13 @@ function App() {
                           </button>
                           <button
                             className={`save-button ${interested.includes(post.id) ? "saved" : ""}`}
+                            disabled={connectingIds.includes(post.id)}
                             aria-label={
                               interested.includes(post.id)
                                 ? "Remove from my trips"
                                 : "Save to my trips"
                             }
-                            onClick={() => handleConnect(post)}
+                            onClick={() => void handleConnect(post)}
                           >
                             {interested.includes(post.id) ? (
                               <Check size={16} />
@@ -1140,9 +1199,14 @@ function App() {
                         className={`connect-button ${
                           interested.includes(post.id) ? "connected-button" : ""
                         }`}
-                        onClick={() => handleConnect(post)}
+                        disabled={connectingIds.includes(post.id)}
+                        onClick={() => void handleConnect(post)}
                       >
-                        {interested.includes(post.id) ? (
+                        {connectingIds.includes(post.id) ? (
+                          <>
+                            <Loader2 size={15} className="spin" /> Saving…
+                          </>
+                        ) : interested.includes(post.id) ? (
                           <>
                             <CheckCircle2 size={16} /> Interest sent
                           </>
@@ -1169,16 +1233,33 @@ function App() {
                   {!isFetchingPosts && visiblePosts.length === 0 && (
                     <div className="empty-results">
                       <div className="empty-icon">
-                        <Search size={23} />
+                        {view === "my-trips" && !user ? <UserRound size={23} /> : <Search size={23} />}
                       </div>
                       <h3>
-                        {view === "my-trips" ? "No connections just yet" : "No journeys found"}
+                        {view === "my-trips"
+                          ? user
+                            ? "No connections just yet"
+                            : "Sign in to see your trips"
+                          : "No journeys found"}
                       </h3>
                       <p>
                         {view === "my-trips"
-                          ? "Save a journey you’re interested in and it’ll be waiting here."
+                          ? user
+                            ? "Offer to help or ask about a journey and it’ll be waiting here."
+                            : "Your saved offers and trip inquiries are linked to your account."
                           : "Try another flight number or city, or be the first to post this route."}
                       </p>
+                      {view === "my-trips" && !user && (
+                        <button
+                          className="primary-pill"
+                          onClick={() => {
+                            setAuthPrompt("Sign in to view and manage your saved trips.");
+                            setAuthModalMode("signin");
+                          }}
+                        >
+                          Sign in <ArrowRight size={15} />
+                        </button>
+                      )}
                       {view === "discover" && (
                         <button
                           className="primary-pill"
@@ -1245,11 +1326,40 @@ function App() {
       {authModalMode && (
         <AuthModal
           initialMode={authModalMode}
-          onClose={() => setAuthModalMode(null)}
+          promptMessage={authPrompt || undefined}
+          onClose={() => {
+            setAuthModalMode(null);
+            setAuthPrompt("");
+            setPendingConnectPost(null);
+          }}
           onAuthenticated={(signedInUser, message) => {
             setUser(signedInUser);
             setAuthModalMode(null);
-            setToast(message ?? `Welcome, ${signedInUser.name}!`);
+            setAuthPrompt("");
+            const pending = pendingConnectPost;
+            setPendingConnectPost(null);
+            if (pending) {
+              void addPostInterest(signedInUser.id, pending.id)
+                .then(() => {
+                  setInterested((current) =>
+                    current.includes(pending.id) ? current : [pending.id, ...current],
+                  );
+                  setToast(
+                    pending.kind === "request"
+                      ? `Signed in and saved your offer for ${pending.name}.`
+                      : `Signed in and saved your inquiry for ${pending.name}.`,
+                  );
+                })
+                .catch((cause: unknown) => {
+                  setToast(
+                    cause instanceof Error
+                      ? `Signed in, but could not save interest: ${cause.message}`
+                      : "Signed in, but could not save your interest. Please tap again.",
+                  );
+                });
+            } else {
+              setToast(message ?? `Welcome, ${signedInUser.name}!`);
+            }
           }}
         />
       )}

@@ -7,6 +7,63 @@ import type {
 } from "./types";
 
 const LOCAL_STORAGE_KEY = "travel-saathi-posts";
+const LOCAL_INTERESTS_PREFIX = "travel-saathi-interests:";
+
+function readLocalInterests(userId: string): string[] {
+  try {
+    const raw = localStorage.getItem(`${LOCAL_INTERESTS_PREFIX}${userId}`);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalInterests(userId: string, postIds: string[]) {
+  try {
+    localStorage.setItem(`${LOCAL_INTERESTS_PREFIX}${userId}`, JSON.stringify(postIds));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export async function listUserInterests(userId: string): Promise<string[]> {
+  if (!userId) return [];
+  if (backendApiUrl) {
+    const data = await requestJson<{ postIds: string[] }>("/interests");
+    return Array.isArray(data.postIds) ? data.postIds : [];
+  }
+  return readLocalInterests(userId);
+}
+
+export async function addPostInterest(userId: string, postId: string): Promise<void> {
+  if (backendApiUrl) {
+    await requestJson<{ postId: string; interested: boolean }>("/interests", {
+      method: "POST",
+      body: JSON.stringify({ postId }),
+    });
+    return;
+  }
+  const existing = readLocalInterests(userId);
+  if (!existing.includes(postId)) {
+    writeLocalInterests(userId, [postId, ...existing]);
+  }
+}
+
+export async function removePostInterest(userId: string, postId: string): Promise<void> {
+  if (backendApiUrl) {
+    const params = new URLSearchParams({ postId });
+    await requestJson<{ postId: string; interested: boolean }>(`/interests?${params.toString()}`, {
+      method: "DELETE",
+    });
+    return;
+  }
+  const existing = readLocalInterests(userId);
+  writeLocalInterests(
+    userId,
+    existing.filter((id) => id !== postId),
+  );
+}
 
 function readLocalPosts(): AssistancePost[] {
   try {

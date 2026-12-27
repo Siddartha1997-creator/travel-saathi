@@ -20,7 +20,8 @@ With `VITE_API_BASE_URL` unset, the UI runs in preview mode with browser-local p
 - `src/data/` — static OurAirports/OpenFlights datasets for airport autocomplete, airline names, and tracker links
 - `api/assistance.js` — Vercel Node.js Function (`GET /api/assistance`, `POST /api/assistance`)
 - `api/flight-lookup.js` — Vercel Node.js Function (`GET /api/flight-lookup`) calling AeroDataBox via RapidAPI with Supabase caching
-- `supabase/functions/` — Supabase Edge Functions (`assistance`, `flight-lookup`) and shared Deno helpers (`_shared/`)
+- `api/interests.js` — Vercel Node.js Function (`GET / POST / DELETE /api/interests`) for authenticated, user-specific **Offer to help** / **Ask about this trip** connections
+- `supabase/functions/` — Supabase Edge Functions (`assistance`, `flight-lookup`, `interests`) and shared Deno helpers (`_shared/`)
 - `supabase/config.toml` — Edge Function settings (`verify_jwt = false` for public endpoints)
 - `.github/workflows/deploy-functions.yml` — GitHub Actions workflow to auto-deploy Edge Functions on pushes to `main`
 - `public/manifest.webmanifest` — install metadata and icons

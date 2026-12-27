@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.flight-lookup]
 verify_jwt = false
+
+[functions.interests]
+verify_jwt = false
