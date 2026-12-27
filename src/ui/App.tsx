@@ -1205,11 +1205,7 @@ function App() {
                         </div>
                       </div>
 
-                      {post.isOwner ? (
-                        <div className="connect-button owner-button" aria-label="Your published journey">
-                          <CheckCircle2 size={15} /> Your post
-                        </div>
-                      ) : (
+                      {!post.isOwner && (
                         <button
                           className={`connect-button ${
                             interested.includes(post.id) ? "connected-button" : ""
