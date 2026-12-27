@@ -31,7 +31,6 @@ import {
 } from "lucide-react";
 import {
   createAssistancePost,
-  demoPosts,
   listAssistancePosts,
   lookupFlight,
 } from "../backend/assistance";
@@ -162,7 +161,8 @@ function BrandMark() {
 }
 
 function App() {
-  const [posts, setPosts] = useState<AssistancePost[]>(demoPosts);
+  const [posts, setPosts] = useState<AssistancePost[]>([]);
+  const [isFetchingPosts, setIsFetchingPosts] = useState(true);
   const [view, setView] = useState<View>("discover");
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState(() => {
@@ -197,6 +197,9 @@ function App() {
               : "Could not load posts.",
           );
         }
+      })
+      .finally(() => {
+        if (active) setIsFetchingPosts(false);
       });
     return () => {
       active = false;
@@ -1082,7 +1085,17 @@ function App() {
                     </article>
                   ))}
 
-                  {visiblePosts.length === 0 && (
+                  {isFetchingPosts && visiblePosts.length === 0 && (
+                    <div className="empty-results">
+                      <div className="empty-icon">
+                        <Loader2 size={23} className="spin" />
+                      </div>
+                      <h3>Loading journeys…</h3>
+                      <p>Checking the latest flights shared on Travel Saathi.</p>
+                    </div>
+                  )}
+
+                  {!isFetchingPosts && visiblePosts.length === 0 && (
                     <div className="empty-results">
                       <div className="empty-icon">
                         <Search size={23} />

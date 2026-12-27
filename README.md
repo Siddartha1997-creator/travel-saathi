@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-With `VITE_API_BASE_URL` unset, the UI runs in preview mode with sample listings and browser-local posts. Vercel serves the UI and the JavaScript serverless API from the same project.
+With `VITE_API_BASE_URL` unset, the UI runs in preview mode with browser-local posts. Vercel serves the UI and the JavaScript serverless API from the same project.
 
 ## Project layout
 
