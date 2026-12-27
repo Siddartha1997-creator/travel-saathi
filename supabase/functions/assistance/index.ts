@@ -88,6 +88,8 @@ Deno.serve(async (request) => {
         request_for: post.kind === "request" ? (post.requestFor ?? "self") : null,
         traveler_relation: isForSomeoneElse ? post.travelerRelation : null,
         traveler_name: trimmedTravelerName || null,
+        gender: post.gender || null,
+        preferred_gender: post.kind === "request" ? (post.preferredGender || null) : null,
         languages: Array.isArray(post.languages) ? [...new Set(post.languages)] : [],
         assistance_tags: Array.isArray(post.assistanceTags) ? [...new Set(post.assistanceTags)] : [],
       })

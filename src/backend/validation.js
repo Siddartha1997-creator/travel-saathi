@@ -10,6 +10,15 @@ export const travelerRelations = [
   "other",
 ];
 
+export const genderOptions = [
+  "female",
+  "male",
+  "non_binary",
+  "prefer_not_to_say",
+];
+
+export const preferredGenderOptions = ["any", "female", "male"];
+
 export const supportedLanguages = [
   "English",
   "Hindi",
@@ -134,6 +143,23 @@ export function validateAssistancePost(value) {
       return `assistanceTags must be a list chosen from: ${assistanceTagOptions.join(", ")}.`;
     }
   }
+  if (value.gender !== undefined && value.gender !== null && value.gender !== "") {
+    if (!genderOptions.includes(value.gender)) {
+      return `gender must be one of: ${genderOptions.join(", ")}.`;
+    }
+  }
+  if (
+    value.preferredGender !== undefined &&
+    value.preferredGender !== null &&
+    value.preferredGender !== ""
+  ) {
+    if (value.kind !== "request") {
+      return "preferredGender is only valid for request posts.";
+    }
+    if (!preferredGenderOptions.includes(value.preferredGender)) {
+      return `preferredGender must be one of: ${preferredGenderOptions.join(", ")}.`;
+    }
+  }
   return null;
 }
 
@@ -157,6 +183,8 @@ export function toClientPost(row) {
     ...(row.request_for ? { requestFor: row.request_for } : {}),
     ...(row.traveler_relation ? { travelerRelation: row.traveler_relation } : {}),
     ...(row.traveler_name ? { travelerName: row.traveler_name } : {}),
+    ...(row.gender ? { gender: row.gender } : {}),
+    ...(row.preferred_gender ? { preferredGender: row.preferred_gender } : {}),
     ...(Array.isArray(row.languages) && row.languages.length > 0 ? { languages: row.languages } : {}),
     ...(Array.isArray(row.assistance_tags) && row.assistance_tags.length > 0
       ? { assistanceTags: row.assistance_tags }

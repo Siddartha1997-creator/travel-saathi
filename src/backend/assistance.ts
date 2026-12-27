@@ -26,6 +26,7 @@ export const demoPosts: AssistancePost[] = [
     negotiable: true,
     details:
       "I travel this route often and can help with check-in, finding the gate, and settling in onboard.",
+    gender: "female",
     languages: ["English", "Hindi"],
     assistanceTags: ["Boarding & gate", "First-time flyer"],
     createdAt: "2026-12-12T09:00:00.000Z",
@@ -49,6 +50,8 @@ export const demoPosts: AssistancePost[] = [
       "They speak Hindi and Marathi. Any help navigating the airport and getting comfortable on the flight means a lot.",
     requestFor: "someone_else",
     travelerRelation: "parents",
+    gender: "prefer_not_to_say",
+    preferredGender: "any",
     languages: ["Hindi", "Marathi"],
     assistanceTags: ["Wheelchair", "Language help", "Immigration & forms"],
     createdAt: "2026-12-11T09:00:00.000Z",
@@ -70,6 +73,7 @@ export const demoPosts: AssistancePost[] = [
     negotiable: true,
     details:
       "I'll be on the same flight and can be a friendly face through boarding and the long journey.",
+    gender: "male",
     languages: ["English", "Gujarati", "Hindi"],
     assistanceTags: ["First-time flyer", "Layover & transit", "Boarding & gate"],
     createdAt: "2026-12-10T09:00:00.000Z",

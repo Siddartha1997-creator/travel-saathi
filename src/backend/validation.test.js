@@ -160,3 +160,51 @@ test("validates and maps languages and assistance tags", () => {
   assert.deepEqual(mapped.languages, ["Hindi", "Marathi"]);
   assert.deepEqual(mapped.assistanceTags, ["Wheelchair"]);
 });
+
+test("validates and maps gender and preferredGender fields", () => {
+  assert.equal(
+    validateAssistancePost({
+      ...validPost,
+      gender: "female",
+      preferredGender: "female",
+    }),
+    null,
+  );
+  assert.equal(
+    validateAssistancePost({
+      ...validPost,
+      kind: "offer",
+      gender: "male",
+    }),
+    null,
+  );
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      gender: "invalid_value",
+    }),
+    /gender/,
+  );
+  assert.match(
+    validateAssistancePost({
+      ...validPost,
+      kind: "offer",
+      preferredGender: "female",
+    }),
+    /preferredGender/,
+  );
+  const mapped = toClientPost({
+    ...validPost,
+    id: "post-3",
+    origin: validPost.from,
+    destination: validPost.to,
+    travel_date: validPost.date,
+    departure_time: validPost.time,
+    verified: false,
+    gender: "female",
+    preferred_gender: "female",
+    created_at: "2026-12-27T10:40:00Z",
+  });
+  assert.equal(mapped.gender, "female");
+  assert.equal(mapped.preferredGender, "female");
+});

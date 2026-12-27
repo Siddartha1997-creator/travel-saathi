@@ -10,6 +10,15 @@ export const travelerRelations = [
   "other",
 ] as const;
 
+export const genderOptions = [
+  "female",
+  "male",
+  "non_binary",
+  "prefer_not_to_say",
+] as const;
+
+export const preferredGenderOptions = ["any", "female", "male"] as const;
+
 export const supportedLanguages = [
   "English",
   "Hindi",
@@ -62,6 +71,8 @@ export interface AssistancePostInput {
   requestFor?: "self" | "someone_else" | null;
   travelerRelation?: string | null;
   travelerName?: string | null;
+  gender?: string | null;
+  preferredGender?: string | null;
   languages?: string[] | null;
   assistanceTags?: string[] | null;
 }
@@ -168,6 +179,27 @@ export function validateAssistancePost(value: unknown): string | null {
       return `assistanceTags must be a list chosen from: ${assistanceTagOptions.join(", ")}.`;
     }
   }
+  if (post.gender !== undefined && post.gender !== null && post.gender !== "") {
+    if (!genderOptions.includes(post.gender as (typeof genderOptions)[number])) {
+      return `gender must be one of: ${genderOptions.join(", ")}.`;
+    }
+  }
+  if (
+    post.preferredGender !== undefined &&
+    post.preferredGender !== null &&
+    post.preferredGender !== ""
+  ) {
+    if (post.kind !== "request") {
+      return "preferredGender is only valid for request posts.";
+    }
+    if (
+      !preferredGenderOptions.includes(
+        post.preferredGender as (typeof preferredGenderOptions)[number],
+      )
+    ) {
+      return `preferredGender must be one of: ${preferredGenderOptions.join(", ")}.`;
+    }
+  }
   return null;
 }
 
@@ -191,6 +223,8 @@ export function toClientPost(row: Record<string, unknown>) {
     ...(row.request_for ? { requestFor: row.request_for } : {}),
     ...(row.traveler_relation ? { travelerRelation: row.traveler_relation } : {}),
     ...(row.traveler_name ? { travelerName: row.traveler_name } : {}),
+    ...(row.gender ? { gender: row.gender } : {}),
+    ...(row.preferred_gender ? { preferredGender: row.preferred_gender } : {}),
     ...(Array.isArray(row.languages) && row.languages.length > 0 ? { languages: row.languages } : {}),
     ...(Array.isArray(row.assistance_tags) && row.assistance_tags.length > 0
       ? { assistanceTags: row.assistance_tags }

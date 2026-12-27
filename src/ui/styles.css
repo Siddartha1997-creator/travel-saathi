@@ -939,6 +939,8 @@ h1, h2, h3, p { margin-top: 0; }
 }
 .language-chip { color: #5b21b6; background: #f2ecfe; }
 .need-chip { color: #b45309; background: #fef4e2; }
+.gender-chip { display: inline-flex; align-items: center; gap: 3px; color: #0f766e; background: #e6f7f5; }
+.prefer-chip { color: #be185d; background: #fdf2f8; }
 .wheelchair-card-note {
   margin: 0 0 10px;
   padding: 7px 10px;
@@ -1427,6 +1429,7 @@ h1, h2, h3, p { margin-top: 0; }
 .track-inline-link.disabled { opacity: 0.45; cursor: not-allowed; }
 
 .chips-section { display: grid; gap: 6px; margin-top: 13px; }
+.gender-section { margin-top: 0; margin-bottom: 13px; }
 .chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .select-chip {
   padding: 6px 11px;

@@ -1,5 +1,7 @@
 export type PostKind = "request" | "offer";
 export type RequestFor = "self" | "someone_else";
+export type Gender = "female" | "male" | "non_binary" | "prefer_not_to_say";
+export type PreferredGender = "any" | "female" | "male";
 export type TravelerRelation =
   | "parent"
   | "parents"
@@ -30,6 +32,8 @@ export interface AssistancePost {
   requestFor?: RequestFor;
   travelerRelation?: TravelerRelation;
   travelerName?: string;
+  gender?: Gender;
+  preferredGender?: PreferredGender;
   languages?: string[];
   assistanceTags?: string[];
   createdAt: string;

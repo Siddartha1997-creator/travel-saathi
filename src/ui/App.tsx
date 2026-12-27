@@ -38,8 +38,10 @@ import {
 import type {
   AssistancePost,
   FlightLookupResult,
+  Gender,
   NewAssistancePost,
   PostKind,
+  PreferredGender,
   RequestFor,
   TravelerRelation,
 } from "../backend/types";
@@ -106,6 +108,22 @@ const RELATION_OPTIONS: { value: TravelerRelation; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
+const GENDER_OPTIONS: { value: Gender; label: string }[] = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "non_binary", label: "Non-binary" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+];
+
+const PREFERRED_GENDER_OPTIONS: { value: PreferredGender; label: string }[] = [
+  { value: "any", label: "Any" },
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+];
+
+const genderLabel = (value?: Gender) =>
+  GENDER_OPTIONS.find((option) => option.value === value)?.label ?? "";
+
 const relationLabel = (relation?: TravelerRelation) =>
   RELATION_OPTIONS.find((option) => option.value === relation)?.label ?? "";
 
@@ -154,6 +172,7 @@ function App() {
   const [dateFilter, setDateFilter] = useState("");
   const [languageFilter, setLanguageFilter] = useState("");
   const [tagFilter, setTagFilter] = useState("");
+  const [genderFilter, setGenderFilter] = useState("");
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [modalKind, setModalKind] = useState<PostKind | null>(null);
   const [authModalMode, setAuthModalMode] = useState<AuthMode | null>(null);
@@ -218,6 +237,7 @@ function App() {
     (dateFilter ? 1 : 0) +
     (languageFilter ? 1 : 0) +
     (tagFilter ? 1 : 0) +
+    (genderFilter ? 1 : 0) +
     (filter !== "all" ? 1 : 0);
 
   const resetFilters = () => {
@@ -225,6 +245,7 @@ function App() {
     setDateFilter("");
     setLanguageFilter("");
     setTagFilter("");
+    setGenderFilter("");
     setFilter("all");
   };
 
@@ -249,6 +270,7 @@ function App() {
       const matchesLanguage =
         !languageFilter || Boolean(post.languages?.includes(languageFilter));
       const matchesTag = !tagFilter || Boolean(post.assistanceTags?.includes(tagFilter));
+      const matchesGender = !genderFilter || post.gender === genderFilter;
       const haystack = [
         post.flight,
         getAirlineName(post.flight),
@@ -259,6 +281,10 @@ function App() {
         post.details,
         post.travelerRelation ? relationLabel(post.travelerRelation) : "",
         post.travelerName ?? "",
+        post.gender && post.gender !== "prefer_not_to_say" ? genderLabel(post.gender) : "",
+        post.preferredGender && post.preferredGender !== "any"
+          ? `prefers ${post.preferredGender}`
+          : "",
         ...(post.languages ?? []),
         ...(post.assistanceTags ?? []),
       ]
@@ -275,12 +301,14 @@ function App() {
         matchesDate &&
         matchesLanguage &&
         matchesTag &&
+        matchesGender &&
         matchesSearch
       );
     });
   }, [
     dateFilter,
     filter,
+    genderFilter,
     interested,
     languageFilter,
     posts,
@@ -723,6 +751,25 @@ function App() {
                       </div>
                     </label>
 
+                    <div className="cell-divider" />
+
+                    <label className="search-cell">
+                      <span className="cell-label">Gender</span>
+                      <div className="cell-control">
+                        <UserRound size={16} className="cell-icon" />
+                        <select
+                          value={genderFilter}
+                          onChange={(event) => setGenderFilter(event.target.value)}
+                          aria-label="Filter by gender"
+                        >
+                          <option value="">Any gender</option>
+                          <option value="female">Female</option>
+                          <option value="male">Male</option>
+                          <option value="non_binary">Non-binary</option>
+                        </select>
+                      </div>
+                    </label>
+
                     <button
                       type="button"
                       className="search-gradient-btn"
@@ -949,9 +996,25 @@ function App() {
 
                       <p className="post-details">{post.details}</p>
 
-                      {((post.languages && post.languages.length > 0) ||
+                      {((post.gender && post.gender !== "prefer_not_to_say") ||
+                        (post.kind === "request" &&
+                          post.preferredGender &&
+                          post.preferredGender !== "any") ||
+                        (post.languages && post.languages.length > 0) ||
                         (post.assistanceTags && post.assistanceTags.length > 0)) && (
                         <div className="post-tags">
+                          {post.gender && post.gender !== "prefer_not_to_say" && (
+                            <span className="tag-chip gender-chip">
+                              <UserRound size={10} /> {genderLabel(post.gender)}
+                            </span>
+                          )}
+                          {post.kind === "request" &&
+                            post.preferredGender &&
+                            post.preferredGender !== "any" && (
+                              <span className="tag-chip prefer-chip">
+                                Prefers {post.preferredGender}
+                              </span>
+                            )}
                           {post.languages?.slice(0, 3).map((language) => (
                             <span key={`lang-${language}`} className="tag-chip language-chip">
                               {language}
@@ -1331,6 +1394,8 @@ function PostModal({
   const [lookupCached, setLookupCached] = useState(false);
   const [selectedLanguages, setSelectedLanguages] = useState<string[]>(["English"]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [gender, setGender] = useState<Gender | "">("");
+  const [preferredGender, setPreferredGender] = useState<PreferredGender>("any");
   const [safetyAccepted, setSafetyAccepted] = useState(false);
 
   const isForSomeoneElse = kind === "request" && requestFor === "someone_else";
@@ -1438,6 +1503,8 @@ function PostModal({
       currency: String(formData.get("currency")),
       negotiable: formData.get("negotiable") === "on",
       details,
+      ...(gender ? { gender } : {}),
+      ...(kind === "request" ? { preferredGender } : {}),
       ...(selectedLanguages.length > 0 ? { languages: selectedLanguages } : {}),
       ...(selectedTags.length > 0 ? { assistanceTags: selectedTags } : {}),
       ...(kind === "request" ? { requestFor } : {}),
@@ -1548,9 +1615,62 @@ function PostModal({
                         placeholder="e.g. Sunita M."
                       />
                     </div>
+                    <div className="field-group lookup-span">
+                      <span className="field-label">Traveller’s gender (optional)</span>
+                      <div className="chip-grid" role="group" aria-label="Traveller's gender">
+                        {GENDER_OPTIONS.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            className={`select-chip ${gender === option.value ? "selected" : ""}`}
+                            onClick={() =>
+                              setGender(gender === option.value ? "" : option.value)
+                            }
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {!isForSomeoneElse && (
+            <div className="chips-section gender-section">
+              <span className="field-label">Your gender (optional)</span>
+              <div className="chip-grid" role="group" aria-label="Gender">
+                {GENDER_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`select-chip ${gender === option.value ? "selected" : ""}`}
+                    onClick={() => setGender(gender === option.value ? "" : option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {kind === "request" && (
+            <div className="chips-section gender-section">
+              <span className="field-label">Preferred companion gender</span>
+              <div className="chip-grid" role="group" aria-label="Preferred companion gender">
+                {PREFERRED_GENDER_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`select-chip ${preferredGender === option.value ? "selected" : ""}`}
+                    onClick={() => setPreferredGender(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
