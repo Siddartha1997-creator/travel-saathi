@@ -8,6 +8,7 @@ import {
   CircleHelp,
   Clock3,
   Compass,
+  Download,
   ExternalLink,
   Globe2,
   Heart,
@@ -95,6 +96,11 @@ const POPULAR_ROUTES = [
 type Filter = "all" | PostKind | "parents";
 type View = "discover" | "my-trips" | "messages";
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 const RELATION_OPTIONS: { value: TravelerRelation; label: string }[] = [
   { value: "parent", label: "Parent" },
   { value: "parents", label: "Parents" },
@@ -174,6 +180,15 @@ function App() {
   const [tagFilter, setTagFilter] = useState("");
   const [genderFilter, setGenderFilter] = useState("");
   const [safetyOpen, setSafetyOpen] = useState(false);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
+    );
+  });
   const [modalKind, setModalKind] = useState<PostKind | null>(null);
   const [authModalMode, setAuthModalMode] = useState<AuthMode | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -230,7 +245,26 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const anyModalOpen = Boolean(modalKind || authModalMode || safetyOpen);
+  useEffect(() => {
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      setInstallHelpOpen(false);
+      setToast("Travel Saathi installed! Open it anytime from your home screen.");
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  const anyModalOpen = Boolean(modalKind || authModalMode || safetyOpen || installHelpOpen);
   useEffect(() => {
     if (!anyModalOpen) return;
     const previousOverflow = document.body.style.overflow;
@@ -389,6 +423,22 @@ function App() {
     }
   };
 
+  const handleInstallClick = async () => {
+    if (installPrompt) {
+      try {
+        await installPrompt.prompt();
+        const choice = await installPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          setInstallPrompt(null);
+        }
+      } catch {
+        setInstallHelpOpen(true);
+      }
+      return;
+    }
+    setInstallHelpOpen(true);
+  };
+
   const handleSignOut = async () => {
     try {
       await signOutUser();
@@ -498,6 +548,17 @@ function App() {
             <button className="primary-pill header-cta" onClick={() => openPostForm("request")}>
               Post a Request <ArrowRight size={15} />
             </button>
+            {!isInstalled && (
+              <button
+                type="button"
+                className="mobile-install-btn"
+                aria-label="Install Travel Saathi app"
+                onClick={() => void handleInstallClick()}
+              >
+                <Download size={14} />
+                <span>Install</span>
+              </button>
+            )}
             <button
               type="button"
               className="mobile-menu-btn"
@@ -1193,6 +1254,7 @@ function App() {
         />
       )}
       {safetyOpen && <SafetyGuideModal onClose={() => setSafetyOpen(false)} />}
+      {installHelpOpen && <InstallGuideModal onClose={() => setInstallHelpOpen(false)} />}
       {toast && (
         <div className="toast" role="status">
           <CheckCircle2 size={18} /> {toast}
@@ -1324,6 +1386,81 @@ function AirportAutocomplete({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function InstallGuideModal({ onClose }: { onClose: () => void }) {
+  const isIos =
+    typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      className="modal-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section className="post-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="install-title">
+        <div className="modal-header">
+          <div>
+            <p className="eyebrow"><Download size={14} /> INSTALL APP</p>
+            <h2 id="install-title">Add Travel Saathi to home screen</h2>
+            <p>Quick one-tap access for finding flights and tracking your loved ones.</p>
+          </div>
+          <button className="icon-button close-modal" aria-label="Close install guide" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
+        <ul className="safety-list">
+          {isIos ? (
+            <>
+              <li>
+                <Share2 size={18} />
+                <div>
+                  <strong>1. Tap the Share button</strong>
+                  <p>In Safari, tap the share icon at the bottom of your screen.</p>
+                </div>
+              </li>
+              <li>
+                <Plus size={18} />
+                <div>
+                  <strong>2. Choose “Add to Home Screen”</strong>
+                  <p>Scroll down, tap Add to Home Screen, then tap Add.</p>
+                </div>
+              </li>
+            </>
+          ) : (
+            <>
+              <li>
+                <Menu size={18} />
+                <div>
+                  <strong>1. Open your browser menu (⋮)</strong>
+                  <p>Tap the three-dot menu in the top-right corner of Chrome.</p>
+                </div>
+              </li>
+              <li>
+                <Download size={18} />
+                <div>
+                  <strong>2. Tap “Install app” or “Add to Home screen”</strong>
+                  <p>Confirm to keep Travel Saathi right on your phone.</p>
+                </div>
+              </li>
+            </>
+          )}
+        </ul>
+        <div className="modal-actions">
+          <button type="button" className="primary-button" onClick={onClose}>Got it</button>
+        </div>
+      </section>
     </div>
   );
 }

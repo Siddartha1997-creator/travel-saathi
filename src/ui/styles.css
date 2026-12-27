@@ -253,6 +253,23 @@ h1, h2, h3, p { margin-top: 0; }
   background: var(--violet-soft);
 }
 
+.mobile-install-btn {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  color: #fff;
+  background: var(--violet);
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 6px 14px rgba(109, 40, 232, 0.24);
+}
+.mobile-install-btn:hover { background: var(--violet-dark); }
+
 .mobile-menu-btn {
   display: none;
   width: 38px;
@@ -1727,6 +1744,7 @@ h1, h2, h3, p { margin-top: 0; }
 
 @media (max-width: 900px) {
   .desktop-nav, .connection-pill, .header-cta { display: none; }
+  .mobile-install-btn { display: inline-flex; }
   .mobile-menu-btn { display: grid; }
   .hero-banner, .hero-inner { min-height: 390px; }
   .hero-inner { padding: 32px 20px 104px; }
@@ -1738,8 +1756,12 @@ h1, h2, h3, p { margin-top: 0; }
 }
 
 @media (max-width: 640px) {
-  .header-inner { height: 62px; padding: 0 16px; }
-  .brand { font-size: 18px; }
+  .header-inner { height: 62px; padding: 0 12px; gap: 8px; }
+  .brand { font-size: 16px; gap: 6px; }
+  .brand-mark svg { width: 28px; height: 28px; }
+  .header-actions { gap: 6px; }
+  .header-icon-btn, .header-avatar, .mobile-menu-btn { width: 34px; height: 34px; }
+  .mobile-install-btn { min-height: 34px; padding: 0 10px; font-size: 11px; }
   .page-container { padding: 0 14px 32px; }
   .discover-overlap { margin-top: -62px; }
   .hero-copy h1 { font-size: 40px; letter-spacing: -1.4px; }
