@@ -230,6 +230,16 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const anyModalOpen = Boolean(modalKind || authModalMode || safetyOpen);
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [anyModalOpen]);
+
   const flightQuickOptions = useMemo(
     () => Array.from(new Set(posts.map((post) => post.flight))).slice(0, 8),
     [posts],
@@ -1319,10 +1329,18 @@ function AirportAutocomplete({
 }
 
 function SafetyGuideModal({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
     <div
       className="modal-backdrop"
-      onMouseDown={(event) => {
+      onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
@@ -1414,6 +1432,14 @@ function PostModal({
   const isForSomeoneElse = kind === "request" && requestFor === "someone_else";
   const detectedAirline = getAirlineName(flight);
   const lookupResult = lookupMatches[selectedMatchIndex] ?? null;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const applyFlightMatch = (match: FlightLookupResult, index: number) => {
     setSelectedMatchIndex(index);
@@ -1533,7 +1559,7 @@ function PostModal({
   return (
     <div
       className="modal-backdrop"
-      onMouseDown={(event) => {
+      onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
