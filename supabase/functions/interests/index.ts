@@ -93,12 +93,18 @@ Deno.serve(async (request) => {
     if (request.method === "POST") {
       const { data: postRow, error: postError } = await supabase
         .from(postsTable)
-        .select("id")
+        .select("id, user_id")
         .eq("id", postId)
         .maybeSingle();
       if (postError) throw postError;
       if (!postRow) {
         return jsonResponse({ message: "This journey post could not be found." }, 404);
+      }
+      if ((postRow as { user_id?: string | null }).user_id === userId) {
+        return jsonResponse(
+          { message: "You cannot offer help or ask about your own post." },
+          400,
+        );
       }
 
       const { error: upsertError } = await supabase

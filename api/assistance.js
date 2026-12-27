@@ -1,5 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
-import { toClientPost, validateAssistancePost } from "../src/backend/validation.js";
+import { extractBearerToken } from "../src/backend/interests.js";
+import {
+  normalizeFlightKey,
+  oppositeKindErrorMessage,
+  toClientPost,
+  validateAssistancePost,
+} from "../src/backend/validation.js";
 
 function createSupabaseClient() {
   const url = process.env.SUPABASE_URL;
@@ -29,6 +35,16 @@ export default async function handler(request, response) {
   }
 
   const table = process.env.SUPABASE_ASSISTANCE_TABLE || "assistance_posts";
+  const token = extractBearerToken(request.headers?.authorization);
+  let callerUserId = null;
+  if (token) {
+    try {
+      const { data: userData } = await supabase.auth.getUser(token);
+      callerUserId = userData?.user?.id ?? null;
+    } catch {
+      callerUserId = null;
+    }
+  }
 
   try {
     if (request.method === "GET") {
@@ -38,7 +54,7 @@ export default async function handler(request, response) {
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
-      return response.status(200).json(data.map(toClientPost));
+      return response.status(200).json(data.map((row) => toClientPost(row, callerUserId)));
     }
 
     const validationError = validateAssistancePost(request.body);
@@ -53,9 +69,29 @@ export default async function handler(request, response) {
       isForSomeoneElse && typeof post.travelerName === "string"
         ? post.travelerName.trim()
         : "";
+
+    if (callerUserId) {
+      const oppositeKind = post.kind === "request" ? "offer" : "request";
+      const targetFlightKey = normalizeFlightKey(post.flight);
+      const { data: existingPosts, error: conflictError } = await supabase
+        .from(table)
+        .select("flight, kind, travel_date")
+        .eq("user_id", callerUserId)
+        .eq("travel_date", post.date)
+        .eq("kind", oppositeKind);
+      if (conflictError) throw conflictError;
+      const hasConflict = (existingPosts ?? []).some(
+        (row) => normalizeFlightKey(row.flight) === targetFlightKey,
+      );
+      if (hasConflict) {
+        return response.status(409).json({ message: oppositeKindErrorMessage(post) });
+      }
+    }
+
     const { data, error } = await supabase
       .from(table)
       .insert({
+        user_id: callerUserId,
         kind: post.kind,
         name: post.name.trim(),
         initials: post.initials.trim(),
@@ -81,7 +117,7 @@ export default async function handler(request, response) {
       .select("*")
       .single();
     if (error) throw error;
-    return response.status(201).json(toClientPost(data));
+    return response.status(201).json(toClientPost(data, callerUserId));
   } catch (error) {
     console.error("Assistance API request failed:", error.message);
     return response.status(500).json({ message: "Could not complete the assistance request." });

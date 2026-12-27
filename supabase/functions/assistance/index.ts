@@ -2,9 +2,16 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsPreflightResponse, jsonResponse } from "../_shared/cors.ts";
 import {
   type AssistancePostInput,
+  normalizeFlightKey,
+  oppositeKindErrorMessage,
   toClientPost,
   validateAssistancePost,
 } from "../_shared/validation.ts";
+
+function extractBearerToken(authHeader: string | null): string {
+  if (!authHeader) return "";
+  return authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+}
 
 function createSupabaseClient() {
   const url = Deno.env.get("SUPABASE_URL");
@@ -36,6 +43,16 @@ Deno.serve(async (request) => {
   }
 
   const table = Deno.env.get("SUPABASE_ASSISTANCE_TABLE") || "assistance_posts";
+  const token = extractBearerToken(request.headers.get("Authorization"));
+  let callerUserId: string | null = null;
+  if (token) {
+    try {
+      const { data: userData } = await supabase.auth.getUser(token);
+      callerUserId = userData?.user?.id ?? null;
+    } catch {
+      callerUserId = null;
+    }
+  }
 
   try {
     if (request.method === "GET") {
@@ -45,7 +62,10 @@ Deno.serve(async (request) => {
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
-      return jsonResponse((data ?? []).map((row) => toClientPost(row as Record<string, unknown>)), 200);
+      return jsonResponse(
+        (data ?? []).map((row) => toClientPost(row as Record<string, unknown>, callerUserId)),
+        200,
+      );
     }
 
     let body: unknown;
@@ -68,9 +88,31 @@ Deno.serve(async (request) => {
         ? post.travelerName.trim()
         : "";
 
+    if (callerUserId) {
+      const oppositeKind = post.kind === "request" ? "offer" : "request";
+      const targetFlightKey = normalizeFlightKey(post.flight);
+      const { data: existingPosts, error: conflictError } = await supabase
+        .from(table)
+        .select("flight, kind, travel_date")
+        .eq("user_id", callerUserId)
+        .eq("travel_date", post.date)
+        .eq("kind", oppositeKind);
+      if (conflictError) throw conflictError;
+      const hasConflict = (existingPosts ?? []).some(
+        (row) => normalizeFlightKey(String((row as { flight?: unknown }).flight ?? "")) === targetFlightKey,
+      );
+      if (hasConflict) {
+        return jsonResponse(
+          { message: oppositeKindErrorMessage(post.kind, post.flight, post.date) },
+          409,
+        );
+      }
+    }
+
     const { data, error } = await supabase
       .from(table)
       .insert({
+        user_id: callerUserId,
         kind: post.kind,
         name: post.name.trim(),
         initials: post.initials.trim(),
@@ -97,7 +139,7 @@ Deno.serve(async (request) => {
       .single();
 
     if (error) throw error;
-    return jsonResponse(toClientPost(data as Record<string, unknown>), 201);
+    return jsonResponse(toClientPost(data as Record<string, unknown>, callerUserId), 201);
   } catch (error) {
     const message =
       error instanceof Error

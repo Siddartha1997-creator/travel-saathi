@@ -958,6 +958,7 @@ h1, h2, h3, p { margin-top: 0; }
 .need-chip { color: #b45309; background: #fef4e2; }
 .gender-chip { display: inline-flex; align-items: center; gap: 3px; color: #0f766e; background: #e6f7f5; }
 .prefer-chip { color: #be185d; background: #fdf2f8; }
+.owner-chip { color: #3730a3; background: #e0e7ff; }
 .wheelchair-card-note {
   margin: 0 0 10px;
   padding: 7px 10px;
@@ -1025,6 +1026,19 @@ h1, h2, h3, p { margin-top: 0; }
   background: var(--violet);
   border-color: var(--violet);
   box-shadow: 0 8px 18px rgba(109, 40, 232, 0.24);
+}
+.connect-button.owner-button {
+  color: var(--muted);
+  background: #f6f4fb;
+  border-color: var(--lavender);
+  box-shadow: none;
+  cursor: default;
+}
+.connect-button.owner-button:hover {
+  color: var(--muted);
+  background: #f6f4fb;
+  border-color: var(--lavender);
+  box-shadow: none;
 }
 
 /* Empty & Safety */

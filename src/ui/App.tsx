@@ -225,7 +225,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -408,17 +408,22 @@ function App() {
       setFilter("all");
       setToast("Your journey is live. Let’s find your travel saathi!");
     } catch (cause) {
-      setToast(
+      const message =
         cause instanceof Error
-          ? `Could not publish: ${cause.message}`
-          : "Could not publish your post. Please try again.",
-      );
+          ? cause.message
+          : "Could not publish your post. Please try again.";
+      setToast(`Could not publish: ${message}`);
+      throw new Error(message);
     } finally {
       setLoading(false);
     }
   };
 
   const handleConnect = async (post: AssistancePost) => {
+    if (post.isOwner) {
+      setToast("You cannot offer help or ask about your own post.");
+      return;
+    }
     if (!user) {
       setPendingConnectPost(post);
       setAuthPrompt(
@@ -1054,6 +1059,9 @@ function App() {
                                 For {relationLabel(post.travelerRelation).toLowerCase()}
                               </span>
                             )}
+                          {post.isOwner && (
+                            <span className="tag-chip owner-chip">Your post</span>
+                          )}
                         </div>
                         <div className="post-top-actions">
                           <button
@@ -1064,22 +1072,24 @@ function App() {
                           >
                             <Share2 size={14} />
                           </button>
-                          <button
-                            className={`save-button ${interested.includes(post.id) ? "saved" : ""}`}
-                            disabled={connectingIds.includes(post.id)}
-                            aria-label={
-                              interested.includes(post.id)
-                                ? "Remove from my trips"
-                                : "Save to my trips"
-                            }
-                            onClick={() => void handleConnect(post)}
-                          >
-                            {interested.includes(post.id) ? (
-                              <Check size={16} />
-                            ) : (
-                              <HeartHandshake size={16} />
-                            )}
-                          </button>
+                          {!post.isOwner && (
+                            <button
+                              className={`save-button ${interested.includes(post.id) ? "saved" : ""}`}
+                              disabled={connectingIds.includes(post.id)}
+                              aria-label={
+                                interested.includes(post.id)
+                                  ? "Remove from my trips"
+                                  : "Save to my trips"
+                              }
+                              onClick={() => void handleConnect(post)}
+                            >
+                              {interested.includes(post.id) ? (
+                                <Check size={16} />
+                              ) : (
+                                <HeartHandshake size={16} />
+                              )}
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -1195,28 +1205,34 @@ function App() {
                         </div>
                       </div>
 
-                      <button
-                        className={`connect-button ${
-                          interested.includes(post.id) ? "connected-button" : ""
-                        }`}
-                        disabled={connectingIds.includes(post.id)}
-                        onClick={() => void handleConnect(post)}
-                      >
-                        {connectingIds.includes(post.id) ? (
-                          <>
-                            <Loader2 size={15} className="spin" /> Saving…
-                          </>
-                        ) : interested.includes(post.id) ? (
-                          <>
-                            <CheckCircle2 size={16} /> Interest sent
-                          </>
-                        ) : (
-                          <>
-                            {post.kind === "request" ? "Offer to help" : "Ask about this trip"}{" "}
-                            <ArrowRight size={15} />
-                          </>
-                        )}
-                      </button>
+                      {post.isOwner ? (
+                        <div className="connect-button owner-button" aria-label="Your published journey">
+                          <CheckCircle2 size={15} /> Your post
+                        </div>
+                      ) : (
+                        <button
+                          className={`connect-button ${
+                            interested.includes(post.id) ? "connected-button" : ""
+                          }`}
+                          disabled={connectingIds.includes(post.id)}
+                          onClick={() => void handleConnect(post)}
+                        >
+                          {connectingIds.includes(post.id) ? (
+                            <>
+                              <Loader2 size={15} className="spin" /> Saving…
+                            </>
+                          ) : interested.includes(post.id) ? (
+                            <>
+                              <CheckCircle2 size={16} /> Interest sent
+                            </>
+                          ) : (
+                            <>
+                              {post.kind === "request" ? "Offer to help" : "Ask about this trip"}{" "}
+                              <ArrowRight size={15} />
+                            </>
+                          )}
+                        </button>
+                      )}
                     </article>
                   ))}
 
@@ -1314,6 +1330,7 @@ function App() {
           kind={modalKind}
           loading={loading}
           defaultName={user?.name ?? ""}
+          existingPosts={posts}
           onRequestSignIn={() => {
             setModalKind(null);
             setAuthModalMode("signin");
@@ -1644,6 +1661,7 @@ function PostModal({
   kind,
   loading,
   defaultName,
+  existingPosts,
   onRequestSignIn,
   onClose,
   onKindChange,
@@ -1652,6 +1670,7 @@ function PostModal({
   kind: PostKind;
   loading: boolean;
   defaultName: string;
+  existingPosts: AssistancePost[];
   onRequestSignIn: () => void;
   onClose: () => void;
   onKindChange: (kind: PostKind) => void;
@@ -1765,6 +1784,23 @@ function PostModal({
       setFormError("Please fill in all the trip details.");
       return;
     }
+    const flightKey = cleanFlight.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const oppositeKind: PostKind = kind === "request" ? "offer" : "request";
+    const conflict = existingPosts.find(
+      (post) =>
+        post.isOwner &&
+        post.kind === oppositeKind &&
+        post.date === cleanDate &&
+        post.flight.toUpperCase().replace(/[^A-Z0-9]/g, "") === flightKey,
+    );
+    if (conflict) {
+      setFormError(
+        kind === "offer"
+          ? `You already asked for help on ${cleanFlight.toUpperCase()} (${cleanDate}). You can’t both ask for help and offer help on the same flight.`
+          : `You already offered to help on ${cleanFlight.toUpperCase()} (${cleanDate}). You can’t both offer help and ask for help on the same flight.`,
+      );
+      return;
+    }
     const title =
       kind === "offer"
         ? "Happy to help a fellow traveller"
@@ -1774,33 +1810,41 @@ function PostModal({
             : `Looking for a kind co-passenger for my ${travelerRelation}`
           : "Looking for a kind co-passenger";
 
-    await onSubmit({
-      kind,
-      name,
-      initials: name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
-      verified: false,
-      title,
-      flight: cleanFlight,
-      from: cleanFrom,
-      to: cleanTo,
-      date: cleanDate,
-      time: cleanTime,
-      amount,
-      currency: String(formData.get("currency")),
-      negotiable: formData.get("negotiable") === "on",
-      details,
-      ...(gender ? { gender } : {}),
-      ...(kind === "request" ? { preferredGender } : {}),
-      ...(selectedLanguages.length > 0 ? { languages: selectedLanguages } : {}),
-      ...(selectedTags.length > 0 ? { assistanceTags: selectedTags } : {}),
-      ...(kind === "request" ? { requestFor } : {}),
-      ...(isForSomeoneElse
-        ? {
-            travelerRelation,
-            ...(travelerName ? { travelerName } : {}),
-          }
-        : {}),
-    });
+    try {
+      await onSubmit({
+        kind,
+        name,
+        initials: name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
+        verified: false,
+        title,
+        flight: cleanFlight,
+        from: cleanFrom,
+        to: cleanTo,
+        date: cleanDate,
+        time: cleanTime,
+        amount,
+        currency: String(formData.get("currency")),
+        negotiable: formData.get("negotiable") === "on",
+        details,
+        ...(gender ? { gender } : {}),
+        ...(kind === "request" ? { preferredGender } : {}),
+        ...(selectedLanguages.length > 0 ? { languages: selectedLanguages } : {}),
+        ...(selectedTags.length > 0 ? { assistanceTags: selectedTags } : {}),
+        ...(kind === "request" ? { requestFor } : {}),
+        ...(isForSomeoneElse
+          ? {
+              travelerRelation,
+              ...(travelerName ? { travelerName } : {}),
+            }
+          : {}),
+      });
+    } catch (cause) {
+      setFormError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not publish your post. Please try again.",
+      );
+    }
   };
 
   return (

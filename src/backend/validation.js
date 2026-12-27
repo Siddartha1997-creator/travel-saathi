@@ -163,7 +163,37 @@ export function validateAssistancePost(value) {
   return null;
 }
 
-export function toClientPost(row) {
+export function normalizeFlightKey(flight) {
+  return typeof flight === "string" ? flight.toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
+}
+
+export function findOppositeKindConflict(existingPosts, candidate) {
+  const targetFlight = normalizeFlightKey(candidate.flight);
+  const targetDate = candidate.date;
+  const oppositeKind = candidate.kind === "request" ? "offer" : "request";
+  if (!targetFlight || !targetDate) return null;
+
+  return (
+    existingPosts.find(
+      (post) =>
+        post.kind === oppositeKind &&
+        post.date === targetDate &&
+        normalizeFlightKey(post.flight) === targetFlight,
+    ) ?? null
+  );
+}
+
+export function oppositeKindErrorMessage(candidate) {
+  const flightLabel = String(candidate.flight || "").trim().toUpperCase();
+  const dateLabel = String(candidate.date || "").trim();
+  if (candidate.kind === "offer") {
+    return `You already asked for help on ${flightLabel} (${dateLabel}). You can’t both ask for help and offer help on the same flight.`;
+  }
+  return `You already offered to help on ${flightLabel} (${dateLabel}). You can’t both offer help and ask for help on the same flight.`;
+}
+
+export function toClientPost(row, callerUserId = null) {
+  const isOwner = Boolean(callerUserId && row.user_id && row.user_id === callerUserId);
   return {
     id: String(row.id),
     kind: row.kind,
@@ -189,6 +219,7 @@ export function toClientPost(row) {
     ...(Array.isArray(row.assistance_tags) && row.assistance_tags.length > 0
       ? { assistanceTags: row.assistance_tags }
       : {}),
+    ...(isOwner ? { isOwner: true } : {}),
     createdAt: row.created_at,
   };
 }

@@ -69,12 +69,17 @@ export default async function handler(request, response) {
     if (request.method === "POST") {
       const { data: postRow, error: postError } = await supabase
         .from(postsTable)
-        .select("id")
+        .select("id, user_id")
         .eq("id", postId)
         .maybeSingle();
       if (postError) throw postError;
       if (!postRow) {
         return response.status(404).json({ message: "This journey post could not be found." });
+      }
+      if (postRow.user_id && postRow.user_id === userId) {
+        return response
+          .status(400)
+          .json({ message: "You cannot offer help or ask about your own post." });
       }
 
       const { error: upsertError } = await supabase

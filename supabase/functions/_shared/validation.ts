@@ -203,7 +203,21 @@ export function validateAssistancePost(value: unknown): string | null {
   return null;
 }
 
-export function toClientPost(row: Record<string, unknown>) {
+export function normalizeFlightKey(flight: string): string {
+  return flight.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+export function oppositeKindErrorMessage(kind: "request" | "offer", flight: string, date: string): string {
+  const flightLabel = flight.trim().toUpperCase();
+  const dateLabel = date.trim();
+  if (kind === "offer") {
+    return `You already asked for help on ${flightLabel} (${dateLabel}). You can’t both ask for help and offer help on the same flight.`;
+  }
+  return `You already offered to help on ${flightLabel} (${dateLabel}). You can’t both offer help and ask for help on the same flight.`;
+}
+
+export function toClientPost(row: Record<string, unknown>, callerUserId: string | null = null) {
+  const isOwner = Boolean(callerUserId && row.user_id && row.user_id === callerUserId);
   return {
     id: String(row.id),
     kind: row.kind,
@@ -229,6 +243,7 @@ export function toClientPost(row: Record<string, unknown>) {
     ...(Array.isArray(row.assistance_tags) && row.assistance_tags.length > 0
       ? { assistanceTags: row.assistance_tags }
       : {}),
+    ...(isOwner ? { isOwner: true } : {}),
     createdAt: row.created_at,
   };
 }

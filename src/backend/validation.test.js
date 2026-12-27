@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toClientPost, validateAssistancePost } from "./validation.js";
+import {
+  findOppositeKindConflict,
+  normalizeFlightKey,
+  oppositeKindErrorMessage,
+  toClientPost,
+  validateAssistancePost,
+} from "./validation.js";
 
 const validPost = {
   kind: "request",
@@ -207,4 +213,62 @@ test("validates and maps gender and preferredGender fields", () => {
   });
   assert.equal(mapped.gender, "female");
   assert.equal(mapped.preferredGender, "female");
+});
+
+test("detects opposite-kind conflicts on the same flight and date", () => {
+  assert.equal(normalizeFlightKey(" ai 101 "), "AI101");
+  const existing = [
+    { kind: "request", flight: "AI 101", date: "2027-01-18" },
+  ];
+  assert.ok(
+    findOppositeKindConflict(existing, {
+      kind: "offer",
+      flight: "ai101",
+      date: "2027-01-18",
+    }),
+  );
+  assert.equal(
+    findOppositeKindConflict(existing, {
+      kind: "request",
+      flight: "AI 101",
+      date: "2027-01-18",
+    }),
+    null,
+  );
+  assert.equal(
+    findOppositeKindConflict(existing, {
+      kind: "offer",
+      flight: "AI 101",
+      date: "2027-01-19",
+    }),
+    null,
+  );
+  assert.match(
+    oppositeKindErrorMessage({ kind: "offer", flight: "AI 101", date: "2027-01-18" }),
+    /already asked for help/,
+  );
+  assert.match(
+    oppositeKindErrorMessage({ kind: "request", flight: "AI 101", date: "2027-01-18" }),
+    /already offered to help/,
+  );
+});
+
+test("computes isOwner without exposing user_id", () => {
+  const row = {
+    ...validPost,
+    id: "post-4",
+    user_id: "user-123",
+    origin: validPost.from,
+    destination: validPost.to,
+    travel_date: validPost.date,
+    departure_time: validPost.time,
+    verified: false,
+    created_at: "2026-12-27T23:20:00Z",
+  };
+  const ownerView = toClientPost(row, "user-123");
+  const otherView = toClientPost(row, "user-999");
+  assert.equal(ownerView.isOwner, true);
+  assert.equal(otherView.isOwner, undefined);
+  assert.equal("user_id" in ownerView, false);
+  assert.equal("user_id" in otherView, false);
 });

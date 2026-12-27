@@ -36,6 +36,7 @@ export interface AssistancePost {
   preferredGender?: PreferredGender;
   languages?: string[];
   assistanceTags?: string[];
+  isOwner?: boolean;
   createdAt: string;
 }
 
