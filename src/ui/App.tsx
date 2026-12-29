@@ -62,6 +62,7 @@ import {
 } from "../backend/messages";
 import { MessagesView } from "./MessagesView";
 import { isBackendApiConfigured } from "../backend/api";
+import { supabase } from "../backend/supabaseClient";
 import {
   getCurrentAuthUser,
   signOutUser,
@@ -225,6 +226,8 @@ function App() {
     NotificationPermission | "unsupported"
   >(() => (typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"));
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
+  const activeConversationIdRef = useRef<string | null>(null);
+  const viewRef = useRef<View>("discover");
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -292,6 +295,14 @@ function App() {
   }, []);
 
   useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+
+  useEffect(() => {
     if (!user) {
       setInterested([]);
       setConversations([]);
@@ -305,6 +316,21 @@ function App() {
       return;
     }
     let active = true;
+
+    const refreshActiveThread = async (conversationId: string) => {
+      try {
+        const result = await getConversationThread(conversationId);
+        if (!active || activeConversationIdRef.current !== conversationId) return;
+        setChatMessages(result.messages);
+        setConversations((current) =>
+          current.map((c) =>
+            c.id === result.conversation.id ? { ...result.conversation, unreadCount: 0 } : c,
+          ),
+        );
+      } catch {
+        // Ignore transient thread fetch failures.
+      }
+    };
 
     const syncInbox = async (notifyOnNew: boolean) => {
       try {
@@ -348,7 +374,7 @@ function App() {
           }
         }
       } catch {
-        // Silently ignore transient polling errors.
+        // Ignore transient sync errors.
       }
     };
 
@@ -366,46 +392,57 @@ function App() {
       });
 
     void syncInbox(false);
-    const interval = window.setInterval(() => {
-      void syncInbox(true);
-    }, 7000);
+
     const onFocus = () => {
       void syncInbox(true);
+      if (viewRef.current === "messages" && activeConversationIdRef.current) {
+        void refreshActiveThread(activeConversationIdRef.current);
+      }
     };
     window.addEventListener("focus", onFocus);
 
+    const client = supabase;
+    const channel = client
+      ? client
+          .channel(`notifications:${user.id}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "INSERT",
+              schema: "public",
+              table: "notifications",
+              filter: `user_id=eq.${user.id}`,
+            },
+            (payload) => {
+              const incomingConvId =
+                typeof payload.new?.conversation_id === "string"
+                  ? payload.new.conversation_id
+                  : null;
+              void syncInbox(true);
+              if (
+                incomingConvId &&
+                viewRef.current === "messages" &&
+                activeConversationIdRef.current === incomingConvId
+              ) {
+                void refreshActiveThread(incomingConvId);
+              }
+            },
+          )
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") {
+              void syncInbox(true);
+            }
+          })
+      : null;
+
     return () => {
       active = false;
-      window.clearInterval(interval);
       window.removeEventListener("focus", onFocus);
-    };
-  }, [user]);
-
-  useEffect(() => {
-    if (!user || view !== "messages" || !activeConversationId) return;
-    let active = true;
-    const pollThread = async () => {
-      try {
-        const result = await getConversationThread(activeConversationId);
-        if (!active) return;
-        setChatMessages(result.messages);
-        setConversations((current) =>
-          current.map((c) =>
-            c.id === result.conversation.id ? { ...result.conversation, unreadCount: 0 } : c,
-          ),
-        );
-      } catch {
-        // Ignore transient thread poll failures.
+      if (client && channel) {
+        void client.removeChannel(channel);
       }
     };
-    const interval = window.setInterval(() => {
-      void pollThread();
-    }, 5000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [activeConversationId, user, view]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!toast) return;
