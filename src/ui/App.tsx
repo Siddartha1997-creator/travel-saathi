@@ -64,6 +64,10 @@ import { MessagesView } from "./MessagesView";
 import { isBackendApiConfigured } from "../backend/api";
 import { supabase } from "../backend/supabaseClient";
 import {
+  subscribeToPushNotifications,
+  syncExistingPushSubscription,
+} from "../backend/push";
+import {
   getCurrentAuthUser,
   signOutUser,
   subscribeToAuthChanges,
@@ -186,7 +190,11 @@ function BrandMark() {
 function App() {
   const [posts, setPosts] = useState<AssistancePost[]>([]);
   const [isFetchingPosts, setIsFetchingPosts] = useState(true);
-  const [view, setView] = useState<View>("discover");
+  const [view, setView] = useState<View>(() => {
+    if (typeof window === "undefined") return "discover";
+    const requested = new URLSearchParams(window.location.search).get("view");
+    return requested === "messages" || requested === "my-trips" ? requested : "discover";
+  });
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState(() => {
     if (typeof window === "undefined") return "";
@@ -392,6 +400,15 @@ function App() {
       });
 
     void syncInbox(false);
+    void syncExistingPushSubscription();
+
+    const deepConvId = new URLSearchParams(window.location.search).get("conversation");
+    if (deepConvId && !activeConversationIdRef.current) {
+      setView("messages");
+      void refreshActiveThread(deepConvId).then(() => {
+        setActiveConversationId(deepConvId);
+      });
+    }
 
     const onFocus = () => {
       void syncInbox(true);
@@ -712,14 +729,14 @@ function App() {
 
   const handleEnableBrowserNotifications = async () => {
     if (typeof window === "undefined" || !("Notification" in window)) return;
-    try {
-      const permission = await Notification.requestPermission();
-      setBrowserNotifPermission(permission);
-      if (permission === "granted") {
-        setToast("Browser notifications enabled for new messages!");
-      }
-    } catch {
-      setToast("Could not enable browser notifications.");
+    const result = await subscribeToPushNotifications();
+    setBrowserNotifPermission(Notification.permission);
+    if (result.ok) {
+      setToast("Background push alerts enabled! You’ll be notified even when the app is closed.");
+    } else if (Notification.permission === "granted") {
+      setToast(result.reason ?? "Browser alerts enabled.");
+    } else {
+      setToast(result.reason ?? "Could not enable push notifications.");
     }
   };
 

@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsPreflightResponse, jsonResponse } from "../_shared/cors.ts";
+import { sendPushToUser } from "../_shared/webpush.ts";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -330,16 +331,25 @@ Deno.serve(async (request) => {
         convRow = inserted as Record<string, unknown>;
         created = true;
 
+        const interestTitle = `${userName} is interested in ${postRow.flight}`;
+        const interestBody =
+          postRow.kind === "request"
+            ? `${userName} offered to help with your journey on ${postRow.flight}.`
+            : `${userName} asked about your trip on ${postRow.flight}.`;
+
         await supabase.from(notificationsTable).insert({
           user_id: postRow.user_id,
           type: "interest",
           conversation_id: convRow.id,
           post_id: postId,
-          title: `${userName} is interested in ${postRow.flight}`,
-          body:
-            postRow.kind === "request"
-              ? `${userName} offered to help with your journey on ${postRow.flight}.`
-              : `${userName} asked about your trip on ${postRow.flight}.`,
+          title: interestTitle,
+          body: interestBody,
+        });
+        await sendPushToUser(supabase, String(postRow.user_id), {
+          title: interestTitle,
+          body: interestBody,
+          url: `/?view=messages&conversation=${convRow.id}`,
+          tag: `interest-${convRow.id}`,
         });
       }
 
@@ -347,6 +357,8 @@ Deno.serve(async (request) => {
         typeof body?.initialMessage === "string" ? body.initialMessage.trim() : "";
       if (created && initialMessage.length > 0 && initialMessage.length <= 2000) {
         const nowIso = new Date().toISOString();
+        const messageTitle = `New message from ${userName}`;
+        const messagePreview = initialMessage.slice(0, 140);
         await Promise.all([
           supabase.from(messagesTable).insert({
             conversation_id: convRow.id,
@@ -363,10 +375,16 @@ Deno.serve(async (request) => {
             type: "message",
             conversation_id: convRow.id,
             post_id: postId,
-            title: `New message from ${userName}`,
-            body: initialMessage.slice(0, 140),
+            title: messageTitle,
+            body: messagePreview,
           }),
         ]);
+        await sendPushToUser(supabase, String(postRow.user_id), {
+          title: messageTitle,
+          body: messagePreview,
+          url: `/?view=messages&conversation=${convRow.id}`,
+          tag: `conv-${convRow.id}`,
+        });
       }
 
       const { data: msgRows } = await supabase
@@ -436,6 +454,8 @@ Deno.serve(async (request) => {
         .single();
       if (insertError) throw insertError;
 
+      const msgTitle = `New message from ${userName}`;
+      const msgPreview = text.slice(0, 140);
       await Promise.all([
         supabase
           .from(conversationsTable)
@@ -446,10 +466,16 @@ Deno.serve(async (request) => {
           type: "message",
           conversation_id: conversationId,
           post_id: convRow.post_id,
-          title: `New message from ${userName}`,
-          body: text.slice(0, 140),
+          title: msgTitle,
+          body: msgPreview,
         }),
       ]);
+      await sendPushToUser(supabase, String(recipientUserId), {
+        title: msgTitle,
+        body: msgPreview,
+        url: `/?view=messages&conversation=${conversationId}`,
+        tag: `conv-${conversationId}`,
+      });
 
       return jsonResponse(
         { message: mapMessage(insertedMessage as Record<string, unknown>, userId) },

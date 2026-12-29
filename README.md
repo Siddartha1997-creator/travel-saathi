@@ -60,9 +60,11 @@ The same `assistance` and `flight-lookup` endpoints live in `supabase/functions/
    - `RAPIDAPI_KEY` — your AeroDataBox RapidAPI key (required for `flight-lookup`)
    - `RAPIDAPI_HOST` = `aerodatabox.p.rapidapi.com` (optional; default)
    - `ALLOWED_ORIGIN` = your deployed frontend URL (optional; defaults to `*`)
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (and/or `VAPID_KEYS_JSON`) — enables background Web Push notifications when the app is closed
    - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by Supabase Edge Functions.
-4. Set `VITE_API_BASE_URL` in your frontend host (e.g. Vercel) to:
-   - `https://<your-project-ref>.supabase.co/functions/v1`
+4. Set `VITE_API_BASE_URL` and `VITE_VAPID_PUBLIC_KEY` in your frontend host (e.g. Vercel) to:
+   - `VITE_API_BASE_URL` = `https://<your-project-ref>.supabase.co/functions/v1`
+   - `VITE_VAPID_PUBLIC_KEY` = same value as `VAPID_PUBLIC_KEY` (browser-safe)
    - Redeploy the frontend so Vite embeds the URL.
 
 > Note: `supabase/config.toml` sets `verify_jwt = false` on both functions to match the current unauthenticated API. Add user authentication and re-enable verification (or enforce JWT checks inside the handlers) before opening to untrusted traffic. Also note that `src/backend/validation.js` / `flightLookup.js` (Node/Vercel) and `supabase/functions/_shared/` (Deno) should be kept in sync when changing API rules.

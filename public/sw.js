@@ -1,4 +1,4 @@
-const CACHE_NAME = "travel-saathi-shell-v2";
+const CACHE_NAME = "travel-saathi-shell-v3";
 const APP_SHELL_PATH = "/";
 
 self.addEventListener("install", (event) => {
@@ -81,4 +81,60 @@ self.addEventListener("fetch", (event) => {
       }),
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "Travel Saathi",
+    body: "You have a new notification.",
+    url: "/?view=messages",
+    tag: "travel-saathi-message",
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = {
+        title: parsed.title || payload.title,
+        body: parsed.body || payload.body,
+        url: parsed.url || payload.url,
+        tag: parsed.tag || payload.tag,
+      };
+    } catch {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/pwa-icon-192.png",
+      badge: "/pwa-icon-192.png",
+      tag: payload.tag,
+      renotify: true,
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = event.notification.data?.url || "/?view=messages";
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const absoluteTarget = new URL(targetUrl, self.location.origin).href;
+      for (const client of clients) {
+        if (client.url.startsWith(self.location.origin) && "focus" in client) {
+          if ("navigate" in client) {
+            client.navigate(absoluteTarget);
+          }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(absoluteTarget);
+      }
+      return undefined;
+    }),
+  );
 });
