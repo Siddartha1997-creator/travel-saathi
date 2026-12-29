@@ -20,7 +20,7 @@ import {
   type AuthUser,
 } from "../backend/auth";
 
-export type AuthMode = "signin" | "signup" | "reset" | "update-password";
+export type AuthMode = "signin" | "signup" | "reset" | "update-password" | "verify-email";
 
 export function AuthModal({
   initialMode = "signin",
@@ -101,6 +101,7 @@ export function AuthModal({
         );
         setPassword("");
         setConfirmPassword("");
+        setMode("verify-email");
         return;
       }
       if (result.user) {
@@ -116,19 +117,23 @@ export function AuthModal({
   const title =
     mode === "signup"
       ? "Create your account"
-      : mode === "reset"
-        ? "Reset your password"
-        : mode === "update-password"
-          ? "Set a new password"
-          : "Welcome back";
+      : mode === "verify-email"
+        ? "Verify your email"
+        : mode === "reset"
+          ? "Reset your password"
+          : mode === "update-password"
+            ? "Set a new password"
+            : "Welcome back";
   const subtitle =
     mode === "signup"
       ? "Join Travel Saathi to post journeys and connect with co-passengers."
-      : mode === "reset"
-        ? "Enter your email and we’ll send you a link to choose a new password."
-        : mode === "update-password"
-          ? "Choose a new password for your Travel Saathi account."
-          : "Sign in with your email to manage your journeys and profile.";
+      : mode === "verify-email"
+        ? "One last step before you start connecting with co-passengers."
+        : mode === "reset"
+          ? "Enter your email and we’ll send you a link to choose a new password."
+          : mode === "update-password"
+            ? "Choose a new password for your Travel Saathi account."
+            : "Sign in with your email to manage your journeys and profile.";
 
   return (
     <div
@@ -149,7 +154,7 @@ export function AuthModal({
           </button>
         </div>
 
-        {mode !== "reset" && mode !== "update-password" && (
+        {mode !== "reset" && mode !== "update-password" && mode !== "verify-email" && (
           <div className="kind-toggle" role="tablist" aria-label="Authentication mode">
             <button
               type="button"
@@ -172,7 +177,7 @@ export function AuthModal({
           </div>
         )}
 
-        {promptMessage && (
+        {promptMessage && mode !== "verify-email" && (
           <div className="auth-notice" role="status" style={{ marginBottom: 14 }}>
             <ShieldCheck size={15} />
             <span>{promptMessage}</span>
@@ -185,6 +190,30 @@ export function AuthModal({
           </div>
         )}
 
+        {mode === "verify-email" ? (
+          <div className="verify-email-card" role="status">
+            <div className="verify-email-icon" aria-hidden="true">
+              <Mail size={26} />
+            </div>
+            <h3>Check your inbox</h3>
+            <p>
+              We created your account and sent a verification link to{" "}
+              <strong>{email.trim().toLowerCase()}</strong>. Click the link in that email to
+              verify your account, then sign in.
+            </p>
+            <p className="verify-email-tip">
+              Don’t see it? Check your spam or promotions folder.
+            </p>
+            <div className="modal-actions auth-actions">
+              <button type="button" className="cancel-button" onClick={() => switchMode("signin")}>
+                Back to sign in
+              </button>
+              <button type="button" className="primary-button" onClick={onClose}>
+                Got it
+              </button>
+            </div>
+          </div>
+        ) : (
         <form className="post-form auth-form" onSubmit={handleSubmit}>
           {mode === "signup" && (
             <div className="field-group">
@@ -324,6 +353,7 @@ export function AuthModal({
             </button>
           </div>
         </form>
+        )}
       </section>
     </div>
   );

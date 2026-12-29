@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   CircleHelp,
   Clock3,
   Compass,
@@ -39,7 +40,10 @@ import {
   removePostInterest,
 } from "../backend/assistance";
 import type {
+  AppNotification,
   AssistancePost,
+  ChatMessage,
+  ConversationSummary,
   FlightLookupResult,
   Gender,
   NewAssistancePost,
@@ -48,6 +52,15 @@ import type {
   RequestFor,
   TravelerRelation,
 } from "../backend/types";
+import {
+  getConversationThread,
+  listConversations,
+  listNotifications,
+  markRead,
+  sendChatMessage,
+  startConversation,
+} from "../backend/messages";
+import { MessagesView } from "./MessagesView";
 import { isBackendApiConfigured } from "../backend/api";
 import {
   getCurrentAuthUser,
@@ -199,10 +212,43 @@ function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [interested, setInterested] = useState<string[]>([]);
   const [connectingIds, setConnectingIds] = useState<string[]>([]);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
+  const [totalUnreadMessages, setTotalUnreadMessages] = useState(0);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [draftMessage, setDraftMessage] = useState("");
+  const [loadingThread, setLoadingThread] = useState(false);
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [browserNotifPermission, setBrowserNotifPermission] = useState<
+    NotificationPermission | "unsupported"
+  >(() => (typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"));
+  const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(event.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     let active = true;
@@ -248,9 +294,64 @@ function App() {
   useEffect(() => {
     if (!user) {
       setInterested([]);
+      setConversations([]);
+      setNotifications([]);
+      setUnreadNotificationsCount(0);
+      setTotalUnreadMessages(0);
+      setActiveConversationId(null);
+      setChatMessages([]);
+      setDraftMessage("");
+      seenNotifIdsRef.current = null;
       return;
     }
     let active = true;
+
+    const syncInbox = async (notifyOnNew: boolean) => {
+      try {
+        const [convRes, notifRes] = await Promise.all([
+          listConversations(),
+          listNotifications(),
+        ]);
+        if (!active) return;
+        setConversations(convRes.conversations);
+        setTotalUnreadMessages(convRes.totalUnread);
+        setNotifications(notifRes.notifications);
+        setUnreadNotificationsCount(notifRes.unreadCount);
+
+        if (seenNotifIdsRef.current === null) {
+          seenNotifIdsRef.current = new Set(notifRes.notifications.map((n) => n.id));
+        } else if (notifyOnNew) {
+          const fresh = notifRes.notifications.filter(
+            (n) => !n.readAt && !seenNotifIdsRef.current!.has(n.id),
+          );
+          for (const n of fresh) {
+            seenNotifIdsRef.current!.add(n.id);
+          }
+          if (fresh.length > 0) {
+            const latest = fresh[0];
+            setToast(`${latest.title}: ${latest.body}`);
+            if (
+              typeof window !== "undefined" &&
+              "Notification" in window &&
+              Notification.permission === "granted" &&
+              document.hidden
+            ) {
+              try {
+                new Notification(latest.title, {
+                  body: latest.body,
+                  icon: "/pwa-icon-192.png",
+                });
+              } catch {
+                // Ignore Notification constructor restrictions on mobile WebViews.
+              }
+            }
+          }
+        }
+      } catch {
+        // Silently ignore transient polling errors.
+      }
+    };
+
     void listUserInterests(user.id)
       .then((postIds) => {
         if (active) setInterested(postIds);
@@ -263,10 +364,48 @@ function App() {
           );
         }
       });
+
+    void syncInbox(false);
+    const interval = window.setInterval(() => {
+      void syncInbox(true);
+    }, 7000);
+    const onFocus = () => {
+      void syncInbox(true);
+    };
+    window.addEventListener("focus", onFocus);
+
     return () => {
       active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user || view !== "messages" || !activeConversationId) return;
+    let active = true;
+    const pollThread = async () => {
+      try {
+        const result = await getConversationThread(activeConversationId);
+        if (!active) return;
+        setChatMessages(result.messages);
+        setConversations((current) =>
+          current.map((c) =>
+            c.id === result.conversation.id ? { ...result.conversation, unreadCount: 0 } : c,
+          ),
+        );
+      } catch {
+        // Ignore transient thread poll failures.
+      }
+    };
+    const interval = window.setInterval(() => {
+      void pollThread();
+    }, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [activeConversationId, user, view]);
 
   useEffect(() => {
     if (!toast) return;
@@ -419,7 +558,135 @@ function App() {
     }
   };
 
-  const handleConnect = async (post: AssistancePost) => {
+  const buildIntroDraft = (post: AssistancePost) => {
+    const route = `${airportCode(post.from)} → ${airportCode(post.to)}`;
+    const date = dateLabel(post.date);
+    if (post.kind === "request") {
+      return `Hey ${post.name}, I saw your request for ${post.flight} (${route} on ${date}). I’m interested in offering a helping hand — let’s coordinate!`;
+    }
+    return `Hey ${post.name}, I saw your offer for ${post.flight} (${route} on ${date}). I’m interested in connecting and coordinating the details!`;
+  };
+
+  const openChatForPost = async (post: AssistancePost) => {
+    try {
+      const started = await startConversation(post.id);
+      setConversations((current) => {
+        const without = current.filter((c) => c.id !== started.conversation.id);
+        return [started.conversation, ...without];
+      });
+      setActiveConversationId(started.conversation.id);
+      setChatMessages(started.messages);
+      if (started.messages.length === 0) {
+        setDraftMessage(buildIntroDraft(post));
+      } else {
+        setDraftMessage("");
+      }
+      setView("messages");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return true;
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : "Could not open conversation.";
+      setToast(`Interest saved! (${message})`);
+      return false;
+    }
+  };
+
+  const handleSelectConversation = async (conversationId: string) => {
+    setActiveConversationId(conversationId);
+    setLoadingThread(true);
+    try {
+      const result = await getConversationThread(conversationId);
+      setChatMessages(result.messages);
+      setConversations((current) =>
+        current.map((c) =>
+          c.id === conversationId ? { ...result.conversation, unreadCount: 0 } : c,
+        ),
+      );
+      setTotalUnreadMessages((current) => {
+        const prevConv = conversations.find((c) => c.id === conversationId);
+        return Math.max(0, current - (prevConv?.unreadCount ?? 0));
+      });
+      setNotifications((current) =>
+        current.map((n) =>
+          n.conversationId === conversationId && !n.readAt
+            ? { ...n, readAt: new Date().toISOString() }
+            : n,
+        ),
+      );
+      setUnreadNotificationsCount(
+        (prev) =>
+          Math.max(
+            0,
+            prev -
+              notifications.filter((n) => n.conversationId === conversationId && !n.readAt).length,
+          ),
+      );
+    } catch (cause) {
+      setToast(cause instanceof Error ? cause.message : "Could not load conversation.");
+    } finally {
+      setLoadingThread(false);
+    }
+  };
+
+  const handleSendMessage = async () => {
+    if (!activeConversationId || !draftMessage.trim() || sendingMessage) return;
+    const text = draftMessage.trim();
+    setSendingMessage(true);
+    try {
+      const sent = await sendChatMessage(activeConversationId, text);
+      setChatMessages((current) => [...current, sent]);
+      setDraftMessage("");
+      setConversations((current) => {
+        const updated = current.map((c) =>
+          c.id === activeConversationId
+            ? { ...c, lastMessageText: sent.body, lastMessageAt: sent.createdAt }
+            : c,
+        );
+        return [...updated].sort(
+          (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
+        );
+      });
+    } catch (cause) {
+      setToast(cause instanceof Error ? cause.message : "Could not send message.");
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
+  const handleOpenNotification = (notification: AppNotification) => {
+    if (notification.conversationId) {
+      void handleSelectConversation(notification.conversationId);
+    } else if (!notification.readAt) {
+      void markRead();
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await markRead();
+      const nowIso = new Date().toISOString();
+      setNotifications((current) => current.map((n) => (n.readAt ? n : { ...n, readAt: nowIso })));
+      setUnreadNotificationsCount(0);
+    } catch (cause) {
+      setToast(cause instanceof Error ? cause.message : "Could not update notifications.");
+    }
+  };
+
+  const handleEnableBrowserNotifications = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    try {
+      const permission = await Notification.requestPermission();
+      setBrowserNotifPermission(permission);
+      if (permission === "granted") {
+        setToast("Browser notifications enabled for new messages!");
+      }
+    } catch {
+      setToast("Could not enable browser notifications.");
+    }
+  };
+
+  const handleConnect = async (post: AssistancePost, openMessages = true) => {
     if (post.isOwner) {
       setToast("You cannot offer help or ask about your own post.");
       return;
@@ -439,18 +706,31 @@ function App() {
     const alreadyInterested = interested.includes(post.id);
     setConnectingIds((current) => [...current, post.id]);
     try {
-      if (alreadyInterested) {
+      if (alreadyInterested && !openMessages) {
         await removePostInterest(user.id, post.id);
         setInterested((current) => current.filter((id) => id !== post.id));
         setToast("Removed from My trips.");
       } else {
-        await addPostInterest(user.id, post.id);
-        setInterested((current) => (current.includes(post.id) ? current : [post.id, ...current]));
-        setToast(
-          post.kind === "request"
-            ? `Offer sent to ${post.name}. Saved to My trips.`
-            : `Interest sent to ${post.name}. Saved to My trips.`,
-        );
+        if (!alreadyInterested) {
+          await addPostInterest(user.id, post.id);
+          setInterested((current) => (current.includes(post.id) ? current : [post.id, ...current]));
+        }
+        if (openMessages) {
+          const opened = await openChatForPost(post);
+          if (opened) {
+            setToast(
+              post.kind === "request"
+                ? `Start chatting with ${post.name} — we drafted a message for you.`
+                : `Opened your chat with ${post.name} — edit the draft and hit Send!`,
+            );
+          }
+        } else {
+          setToast(
+            post.kind === "request"
+              ? `Offer sent to ${post.name}. Saved to My trips.`
+              : `Interest sent to ${post.name}. Saved to My trips.`,
+          );
+        }
       }
     } catch (cause) {
       setToast(
@@ -507,6 +787,7 @@ function App() {
       setInterested([]);
       setPendingConnectPost(null);
       setMobileMenuOpen(false);
+      setAccountMenuOpen(false);
       setToast("You’ve signed out.");
     } catch (cause) {
       setToast(cause instanceof Error ? cause.message : "Could not sign out.");
@@ -550,12 +831,14 @@ function App() {
             </button>
             <button
               className={`nav-pill ${view === "messages" ? "active" : ""}`}
-              onClick={() => {
-                setView("messages");
-                setToast("Messaging will be available when you connect with a traveller.");
-              }}
+              onClick={() => setView("messages")}
             >
               Messages
+              {(totalUnreadMessages + unreadNotificationsCount) > 0 && (
+                <span className="nav-count">
+                  {totalUnreadMessages || unreadNotificationsCount}
+                </span>
+              )}
             </button>
             <button className="nav-pill" onClick={() => setSafetyOpen(true)}>
               Safety
@@ -563,54 +846,129 @@ function App() {
           </nav>
 
           <div className="header-actions">
-            <span className={`connection-pill ${isBackendApiConfigured ? "connected" : ""}`}>
-              <i /> {isBackendApiConfigured ? "Live API" : "Preview"}
-            </span>
-            <button
-              type="button"
-              className="header-icon-btn"
-              aria-label="Jump to flight search"
-              onClick={() => {
-                setView("discover");
-                window.setTimeout(() => scrollToListings(true), 40);
-              }}
-            >
-              <Search size={18} />
-            </button>
-            {user ? (
-              <div className="header-user-group">
-                <button
-                  type="button"
-                  className="header-avatar"
-                  title={`${user.name} (${user.email})`}
-                  onClick={() => setToast(`Signed in as ${user.email}`)}
-                >
-                  {user.initials}
-                </button>
-                <button
-                  type="button"
-                  className="header-icon-btn signout-icon-btn"
-                  aria-label="Sign out"
-                  title="Sign out"
-                  onClick={() => void handleSignOut()}
-                >
-                  <LogOut size={16} />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="header-icon-btn account-icon-btn"
-                aria-label="Sign in or create account"
-                title="Sign in or create account"
-                onClick={() => setAuthModalMode("signin")}
-              >
-                <UserRound size={18} />
-              </button>
-            )}
             <button className="primary-pill header-cta" onClick={() => openPostForm("request")}>
               Post a Request <ArrowRight size={15} />
             </button>
+
+            <div className="account-menu-wrap" ref={accountMenuRef}>
+              <button
+                type="button"
+                className="account-menu-trigger"
+                aria-label={user ? `Account menu for ${user.name}` : "Account menu"}
+                aria-haspopup="menu"
+                aria-expanded={accountMenuOpen}
+                onClick={() => setAccountMenuOpen((open) => !open)}
+              >
+                {user ? (
+                  <span className="menu-trigger-avatar">{user.initials}</span>
+                ) : (
+                  <span className="menu-trigger-icon"><UserRound size={16} /></span>
+                )}
+                <ChevronDown size={15} className={`menu-chevron ${accountMenuOpen ? "open" : ""}`} />
+              </button>
+
+              {accountMenuOpen && (
+                <div className="account-dropdown" role="menu">
+                  {user ? (
+                    <div className="dropdown-profile-card">
+                      <span className="dropdown-avatar">{user.initials}</span>
+                      <div className="dropdown-profile-copy">
+                        <strong>{user.name}</strong>
+                        <span>{user.email}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="dropdown-guest-copy">
+                      <strong>Welcome to Travel Saathi</strong>
+                      <span>Sign in to save trips and connect with co-passengers.</span>
+                    </div>
+                  )}
+
+                  <div className="dropdown-status-row">
+                    <span className={`connection-pill ${isBackendApiConfigured ? "connected" : ""}`}>
+                      <i /> {isBackendApiConfigured ? "Live API" : "Preview mode"}
+                    </span>
+                  </div>
+
+                  <div className="dropdown-divider" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dropdown-item"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setView("discover");
+                      window.setTimeout(() => scrollToListings(true), 40);
+                    }}
+                  >
+                    <Search size={15} /> Find a flight
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dropdown-item"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setView("my-trips");
+                    }}
+                  >
+                    <Plane size={15} /> My trips
+                    {interested.length > 0 && <span className="dropdown-count">{interested.length}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dropdown-item"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setSafetyOpen(true);
+                    }}
+                  >
+                    <ShieldCheck size={15} /> Safety guide
+                  </button>
+
+                  <div className="dropdown-divider" />
+
+                  {user ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="dropdown-item dropdown-signout"
+                      onClick={() => void handleSignOut()}
+                    >
+                      <LogOut size={15} /> Sign out
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="dropdown-item dropdown-primary"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setAuthModalMode("signin");
+                        }}
+                      >
+                        <UserRound size={15} /> Sign in
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="dropdown-item"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setAuthModalMode("signup");
+                        }}
+                      >
+                        <Plus size={15} /> Create account
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
             {!isInstalled && (
               <button
                 type="button"
@@ -636,6 +994,18 @@ function App() {
 
         {mobileMenuOpen && (
           <div className="mobile-drawer">
+            {user && (
+              <div className="dropdown-profile-card mobile-profile-card">
+                <span className="dropdown-avatar">{user.initials}</span>
+                <div className="dropdown-profile-copy">
+                  <strong>{user.name}</strong>
+                  <span>{user.email}</span>
+                </div>
+                <span className={`connection-pill ${isBackendApiConfigured ? "connected" : ""}`}>
+                  <i /> {isBackendApiConfigured ? "Live" : "Preview"}
+                </span>
+              </div>
+            )}
             <button
               className={`mobile-nav-item ${view === "discover" ? "active" : ""}`}
               onClick={() => {
@@ -663,6 +1033,11 @@ function App() {
               }}
             >
               <MessageCircle size={17} /> Messages
+              {(totalUnreadMessages + unreadNotificationsCount) > 0 && (
+                <span className="nav-count">
+                  {totalUnreadMessages || unreadNotificationsCount}
+                </span>
+              )}
             </button>
             <button
               className="mobile-nav-item"
@@ -770,14 +1145,29 @@ function App() {
 
         <div className={`page-container ${view === "discover" ? "discover-overlap" : "subview-container"}`}>
           {view === "messages" ? (
-            <section className="empty-panel messages-empty">
-              <div className="empty-icon"><MessageCircle size={26} /></div>
-              <h2>Your conversations start here</h2>
-              <p>When you reach out to a co-passenger, you’ll be able to coordinate the little details right here.</p>
-              <button className="primary-pill" onClick={() => setView("discover")}>
-                Explore journeys <ArrowRight size={16} />
-              </button>
-            </section>
+            <MessagesView
+              signedIn={Boolean(user)}
+              conversations={conversations}
+              notifications={notifications}
+              unreadNotificationsCount={unreadNotificationsCount}
+              activeConversationId={activeConversationId}
+              messages={chatMessages}
+              draftMessage={draftMessage}
+              loadingThread={loadingThread}
+              sending={sendingMessage}
+              browserNotifPermission={browserNotifPermission}
+              onRequestSignIn={() => {
+                setAuthPrompt("Sign in to view your messages and notifications.");
+                setAuthModalMode("signin");
+              }}
+              onSelectConversation={(id) => void handleSelectConversation(id)}
+              onBackToList={() => setActiveConversationId(null)}
+              onDraftChange={setDraftMessage}
+              onSendMessage={handleSendMessage}
+              onOpenNotification={handleOpenNotification}
+              onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+              onEnableBrowserNotifications={handleEnableBrowserNotifications}
+            />
           ) : (
             <>
               <section className="search-widget" aria-label="Search journeys">
@@ -1081,7 +1471,7 @@ function App() {
                                   ? "Remove from my trips"
                                   : "Save to my trips"
                               }
-                              onClick={() => void handleConnect(post)}
+                              onClick={() => void handleConnect(post, false)}
                             >
                               {interested.includes(post.id) ? (
                                 <Check size={16} />
@@ -1219,7 +1609,7 @@ function App() {
                             </>
                           ) : interested.includes(post.id) ? (
                             <>
-                              <CheckCircle2 size={16} /> Interest sent
+                              <MessageCircle size={15} /> Open chat
                             </>
                           ) : (
                             <>
@@ -1353,15 +1743,11 @@ function App() {
             setPendingConnectPost(null);
             if (pending) {
               void addPostInterest(signedInUser.id, pending.id)
-                .then(() => {
+                .then(async () => {
                   setInterested((current) =>
                     current.includes(pending.id) ? current : [pending.id, ...current],
                   );
-                  setToast(
-                    pending.kind === "request"
-                      ? `Signed in and saved your offer for ${pending.name}.`
-                      : `Signed in and saved your inquiry for ${pending.name}.`,
-                  );
+                  await openChatForPost(pending);
                 })
                 .catch((cause: unknown) => {
                   setToast(

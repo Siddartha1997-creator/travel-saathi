@@ -62,3 +62,41 @@ export interface FlightLookupResult {
   cached?: boolean;
   matches?: FlightLookupResult[];
 }
+
+export interface ConversationSummary {
+  id: string;
+  postId: string;
+  counterpartName: string;
+  counterpartInitials: string;
+  flight: string;
+  from: string;
+  to: string;
+  date: string;
+  postKind: PostKind;
+  postTitle: string;
+  lastMessageText: string;
+  lastMessageAt: string;
+  unreadCount: number;
+  createdAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderName: string;
+  body: string;
+  isMine: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface AppNotification {
+  id: string;
+  type: "message" | "interest";
+  conversationId: string | null;
+  postId: string | null;
+  title: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
