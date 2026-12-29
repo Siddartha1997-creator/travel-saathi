@@ -35,7 +35,6 @@ export const supportedLanguages = [
 ] as const;
 
 export const assistanceTagOptions = [
-  "Wheelchair",
   "First-time flyer",
   "Language help",
   "Layover & transit",

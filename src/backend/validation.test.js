@@ -133,7 +133,7 @@ test("validates and maps languages and assistance tags", () => {
     validateAssistancePost({
       ...validPost,
       languages: ["English", "Hindi", "Marathi"],
-      assistanceTags: ["Wheelchair", "Language help"],
+      assistanceTags: ["First-time flyer", "Language help"],
     }),
     null,
   );
@@ -160,11 +160,11 @@ test("validates and maps languages and assistance tags", () => {
     departure_time: validPost.time,
     verified: false,
     languages: ["Hindi", "Marathi"],
-    assistance_tags: ["Wheelchair"],
+    assistance_tags: ["First-time flyer"],
     created_at: "2026-12-24T12:00:00Z",
   });
   assert.deepEqual(mapped.languages, ["Hindi", "Marathi"]);
-  assert.deepEqual(mapped.assistanceTags, ["Wheelchair"]);
+  assert.deepEqual(mapped.assistanceTags, ["First-time flyer"]);
 });
 
 test("validates and maps gender and preferredGender fields", () => {

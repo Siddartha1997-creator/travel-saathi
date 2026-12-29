@@ -1,5 +1,6 @@
 import airportsRaw from "./airports.json";
 import airlinesRaw from "./airlines.json";
+import airlineIcaoRaw from "./airlineIcao.json";
 
 interface CompactAirport {
   i: string; // IATA code
@@ -25,6 +26,7 @@ const airports: AirportOption[] = (airportsRaw as CompactAirport[]).map((entry) 
 }));
 
 const airlines = airlinesRaw as Record<string, string>;
+const airlineIcao = airlineIcaoRaw as Record<string, string>;
 
 export function searchAirports(query: string, limit = 7): AirportOption[] {
   const normalized = query.trim().toLowerCase();
@@ -67,7 +69,16 @@ export function getAirlineName(flightNumber: string): string {
 
 export function buildFlightTrackerUrl(flightNumber: string): string {
   const cleaned = flightNumber.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(cleaned)) {
+  const iataMatch = cleaned.match(/^([A-Z0-9]{2})(\d{1,4}[A-Z]?)$/);
+  if (iataMatch) {
+    const [, iata, number] = iataMatch;
+    const icao = airlineIcao[iata];
+    if (icao) {
+      return `https://www.flightaware.com/live/flight/${encodeURIComponent(`${icao}${number}`)}`;
+    }
+    return `https://www.flightaware.com/live/flight/${encodeURIComponent(cleaned)}`;
+  }
+  if (/^[A-Z]{3}\d{1,4}[A-Z]?$/.test(cleaned)) {
     return `https://www.flightaware.com/live/flight/${encodeURIComponent(cleaned)}`;
   }
   return `https://www.google.com/search?q=${encodeURIComponent(`${flightNumber} flight status`)}`;

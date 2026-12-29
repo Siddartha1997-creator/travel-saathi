@@ -97,7 +97,6 @@ const SUPPORTED_LANGUAGES = [
 ];
 
 const ASSISTANCE_TAGS = [
-  "Wheelchair",
   "First-time flyer",
   "Language help",
   "Layover & transit",
@@ -1404,7 +1403,7 @@ function App() {
                       </div>
                       <div className="feature-item">
                         <span className="feature-icon icon-teal"><ShieldCheck size={16} /></span>
-                        <span>Wheelchair Aware</span>
+                        <span>Zero Parcels Pledge</span>
                       </div>
                       <div className="feature-item">
                         <span className="feature-icon icon-pink"><Heart size={16} /></span>
@@ -1615,12 +1614,6 @@ function App() {
                         </div>
                       )}
 
-                      {post.assistanceTags?.includes("Wheelchair") && (
-                        <p className="wheelchair-card-note">
-                          Tip: Also request free airline wheelchair assistance 48h+ before departure.
-                        </p>
-                      )}
-
                       <div className="post-divider" />
 
                       <div className="post-user-row">
@@ -1735,7 +1728,7 @@ function App() {
                   <strong>A small kindness, with everyone’s safety in mind.</strong>
                   <p>
                     Never carry parcels or electronics for others. Assistance is voluntary and
-                    complements free airline wheelchair & special assistance.
+                    does not replace official airline or airport support.
                   </p>
                 </div>
                 <button
@@ -2061,13 +2054,6 @@ function SafetyGuideModal({ onClose }: { onClose: () => void }) {
             <div>
               <strong>Never carry parcels, packages, or electronics</strong>
               <p>Co-passengers should only offer friendly guidance — never ask or agree to carry bags, gifts, or devices for someone else.</p>
-            </div>
-          </li>
-          <li>
-            <UsersRound size={18} />
-            <div>
-              <strong>Book free airline wheelchair assistance too</strong>
-              <p>Request official wheelchair/special assistance directly with the airline at least 48 hours before departure so staff cover long walks and priority lanes.</p>
             </div>
           </li>
           <li>
@@ -2654,24 +2640,13 @@ function PostModal({
             </div>
           </div>
 
-          {(selectedTags.includes("Wheelchair") || isForSomeoneElse) && (
-            <div className="wheelchair-reminder">
-              <ShieldCheck size={15} />
-              <span>
-                <strong>Tip:</strong> Also request free official airline wheelchair/special
-                assistance at least 48 hours before departure. Travel Saathi is a friendly
-                complement, not a replacement.
-              </span>
-            </div>
-          )}
-
           <label className="full-label">
             A little about this journey
             <textarea
               name="details"
               placeholder={
                 isForSomeoneElse
-                  ? "Share languages they speak, mobility needs, or what kind of help would make the journey easier."
+                  ? "Share languages they speak or what kind of help would make the journey easier."
                   : "Who are you travelling with? What kind of help would make the journey easier?"
               }
               rows={3}
